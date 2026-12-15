@@ -32,7 +32,15 @@ class AboutScreen extends StatelessWidget {
             const SizedBox(height: 4),
             const Text(
               'BuildCheck needs no account and collects no personal data. '
-              'Favourites are kept in memory while the app runs.',
+              'Favourites and a copy of the game data are saved on this device only.',
+            ),
+            const SizedBox(height: 16),
+            Text('Data', style: theme.textTheme.titleMedium),
+            const SizedBox(height: 4),
+            const Text(
+              'Champions, items, runes and images come from Riot Games\' '
+              'Data Dragon for the newest patch, and are refreshed when a '
+              'new patch is out.',
             ),
             const SizedBox(height: 16),
             Text('Legal notice', style: theme.textTheme.titleMedium),

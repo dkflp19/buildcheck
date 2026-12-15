@@ -1,22 +1,34 @@
-import 'package:buildcheck/data/sample_game_data.dart';
 import 'package:buildcheck/models/game_data.dart';
 import 'package:buildcheck/models/matchup.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-Champion champ(String id) => findChampion(sampleChampions, id)!;
-Item item(String id) => findItem(sampleItems, id)!;
+Champion champ(DamageType type, {bool heals = false, bool tank = false}) =>
+    Champion(
+      id: 'x',
+      name: 'X',
+      title: '',
+      classes: [if (tank) ChampionClass.tank],
+      damageType: type,
+      heals: heals,
+    );
+
+Item item(Set<ItemTag> tags, {List<ItemStat> stats = const []}) =>
+    Item(id: 'i', name: 'I', cost: 1000, stats: stats, tags: tags, plaintext: '');
+
+const physical = DamageType.physical;
+const magic = DamageType.magic;
 
 void main() {
   group('EnemyProfile', () {
     test('counts damage types, healers and tanks', () {
       final p = EnemyProfile.of([
-        champ('garen'), // physical, tanky
-        champ('soraka'), // magic, heals
-        champ('vladimir'), // magic, heals
+        champ(physical, tank: true),
+        champ(magic, heals: true),
+        champ(DamageType.mixed),
       ]);
-      expect(p.physical, 1);
+      expect(p.physical, 2); // mixed counts as both
       expect(p.magic, 2);
-      expect(p.healers, 2);
+      expect(p.healers, 1);
       expect(p.tanks, 1);
     });
 
@@ -27,52 +39,65 @@ void main() {
 
   group('matchupNotes', () {
     test('no notes without an enemy team', () {
-      expect(matchupNotes(item('thornmail'), EnemyProfile.of(const [])), isEmpty);
+      expect(
+        matchupNotes(item({ItemTag.armor}), EnemyProfile.of(const [])),
+        isEmpty,
+      );
     });
 
     test('anti-heal is noted when an enemy heals', () {
-      final p = EnemyProfile.of([champ('soraka')]);
+      final p = EnemyProfile.of([champ(magic, heals: true)]);
       expect(
-        matchupNotes(item('executioners-calling'), p),
+        matchupNotes(item({ItemTag.antiHeal}), p),
         contains(startsWith('Cuts healing')),
       );
     });
 
     test('armor helps against three physical enemies', () {
-      final p = EnemyProfile.of([champ('garen'), champ('zed'), champ('jinx')]);
-      expect(
-        matchupNotes(item('randuins-omen'), p),
-        contains(startsWith('Armor helps:')),
-      );
+      final p = EnemyProfile.of([champ(physical), champ(physical), champ(physical)]);
+      expect(matchupNotes(item({ItemTag.armor}), p), contains(startsWith('Armor helps:')));
     });
 
     test('armor helps less against a magic team', () {
-      final p = EnemyProfile.of([champ('ahri'), champ('soraka'), champ('leona')]);
+      final p = EnemyProfile.of([champ(magic), champ(magic), champ(magic)]);
       expect(
-        matchupNotes(item('randuins-omen'), p),
+        matchupNotes(item({ItemTag.armor}), p),
         contains(startsWith('Armor helps less')),
       );
     });
 
     test('lethality is weaker against two tanks', () {
-      final p = EnemyProfile.of([champ('garen'), champ('amumu')]);
+      final p = EnemyProfile.of([
+        champ(physical, tank: true),
+        champ(magic, tank: true),
+      ]);
       expect(
-        matchupNotes(item('youmuus-ghostblade'), p),
+        matchupNotes(item({ItemTag.lethality}), p),
         contains(startsWith('Weaker against tanks')),
       );
+    });
+
+    test('notes never tell the player what to buy', () {
+      final p = EnemyProfile.of([champ(physical, heals: true, tank: true)]);
+      final all = matchupNotes(item(ItemTag.values.toSet()), p).join(' ');
+      expect(all.toLowerCase(), isNot(contains('buy')));
     });
   });
 
   test('comparisonRows lists cost and every stat of both items', () {
-    final rows = comparisonRows(item('thornmail'), item('force-of-nature'));
-    expect(rows.map((r) => r.label), ['Cost', 'Health', 'Armor', 'Magic resist']);
-    expect(rows.last.a, '–'); // Thornmail has no magic resist
+    final a = item({}, stats: const [ItemStat('Health', '150'), ItemStat('Armor', '75')]);
+    final b = item({}, stats: const [ItemStat('Health', '400'), ItemStat('Magic Resist', '55')]);
+    final rows = comparisonRows(a, b);
+    expect(rows.map((r) => r.label), ['Cost', 'Health', 'Armor', 'Magic Resist']);
+    expect(rows.last.a, '–');
     expect(rows.last.b, '55');
   });
 
   test('items suit the right damage type', () {
-    expect(item('infinity-edge').suits(DamageType.physical), isTrue);
-    expect(item('infinity-edge').suits(DamageType.magic), isFalse);
-    expect(item('thornmail').suits(DamageType.magic), isTrue);
+    const ad = Item(id: 'a', name: 'A', cost: 1, stats: [], tags: {},
+        plaintext: '', forDamage: DamageType.physical);
+    expect(ad.suits(physical), isTrue);
+    expect(ad.suits(magic), isFalse);
+    expect(ad.suits(DamageType.mixed), isTrue);
   });
 }

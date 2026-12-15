@@ -1,16 +1,53 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:http/http.dart' as http;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/game_data_repository.dart';
+import '../models/game_data.dart';
 import '../models/saved_comparison.dart';
 
-/// The game data the app uses. Tests override it with their own data.
-final gameDataRepositoryProvider = Provider<GameDataRepository>(
-  (ref) => const SampleGameDataRepository(),
+/// The device's key-value store. main() opens it before the app starts and
+/// overrides this provider; tests override it with an in-memory store.
+final sharedPreferencesProvider = Provider<SharedPreferences>(
+  (ref) => throw UnimplementedError('Override sharedPreferencesProvider'),
 );
+
+final httpClientProvider = Provider<http.Client>((ref) {
+  final client = http.Client();
+  ref.onDispose(client.close);
+  return client;
+});
+
+/// Where the game data comes from. Tests replace it with a fake.
+final gameDataRepositoryProvider = Provider<GameDataRepository>(
+  (ref) => DataDragonRepository(
+    ref.watch(httpClientProvider),
+    GameDataCache(ref.watch(sharedPreferencesProvider)),
+  ),
+);
+
+/// The game data every screen shows: loading, data or an error.
+///
+/// No automatic retries: a failure shows a message and a Try again button.
+final gameDataProvider = AsyncNotifierProvider<GameDataNotifier, GameData>(
+  GameDataNotifier.new,
+  retry: (retryCount, error) => null,
+);
+
+class GameDataNotifier extends AsyncNotifier<GameData> {
+  @override
+  Future<GameData> build() => ref.watch(gameDataRepositoryProvider).load();
+
+  /// Loads the data again; does nothing while a load is running.
+  void refresh() {
+    if (state.isLoading) return;
+    ref.invalidateSelf(asReload: true);
+  }
+}
 
 /// The enemy team the user entered: up to five champion IDs.
 ///
-/// Shared by every screen, so the team stays the same when the user switches
+/// Shared by every screen, so the team stays when the user switches
 /// champions or opens a comparison.
 final enemyTeamProvider = NotifierProvider<EnemyTeamNotifier, List<String>>(
   EnemyTeamNotifier.new,
@@ -35,21 +72,29 @@ class EnemyTeamNotifier extends Notifier<List<String>> {
   void clear() => state = const [];
 }
 
-/// The comparisons the user saved. In memory for now; saved on the device
-/// from sprint 4.
+/// The comparisons the user saved, kept on the device.
 final favouritesProvider =
     NotifierProvider<FavouritesNotifier, List<SavedComparison>>(
       FavouritesNotifier.new,
     );
 
 class FavouritesNotifier extends Notifier<List<SavedComparison>> {
+  static const _key = 'favourites';
+
+  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+
   @override
-  List<SavedComparison> build() => const [];
+  List<SavedComparison> build() => [
+    for (final s in ref.watch(sharedPreferencesProvider).getStringList(_key) ??
+        const <String>[])
+      ?SavedComparison.tryParse(s),
+  ];
 
   /// Saves [comparison], or removes it if it is already saved.
-  void toggle(SavedComparison comparison) {
+  Future<void> toggle(SavedComparison comparison) async {
     state = state.contains(comparison)
         ? [for (final c in state) if (c != comparison) c]
         : [comparison, ...state];
+    await _prefs.setStringList(_key, [for (final c in state) c.encode()]);
   }
 }

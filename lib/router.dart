@@ -6,6 +6,7 @@ import 'screens/comparison_screen.dart';
 import 'screens/favourites_screen.dart';
 import 'screens/not_found_screen.dart';
 import 'screens/options_screen.dart';
+import 'screens/runes_screen.dart';
 
 /// Which screen belongs to which address. Screens get only IDs from the
 /// address and look the data up themselves.
@@ -23,6 +24,11 @@ GoRouter createRouter({String initialLocation = '/'}) {
             builder: (context, state) =>
                 OptionsScreen(championId: state.pathParameters['id']!),
             routes: [
+              GoRoute(
+                path: 'runes',
+                builder: (context, state) =>
+                    RunesScreen(championId: state.pathParameters['id']!),
+              ),
               GoRoute(
                 path: 'compare/:a/:b',
                 builder: (context, state) => ComparisonScreen(

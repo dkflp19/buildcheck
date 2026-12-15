@@ -16,8 +16,8 @@ class EnemyProfile {
     tanks: enemies.where((c) => c.tanky).length,
   );
 
-  /// How many enemies deal physical damage (mixed champions count twice:
-  /// once here and once in [magic]).
+  /// Enemies that deal physical damage. Mixed champions count here and in
+  /// [magic].
   final int physical;
   final int magic;
   final int healers;
@@ -57,7 +57,7 @@ List<String> matchupNotes(Item item, EnemyProfile profile) {
   }
   if (tags.contains(ItemTag.lethality) && profile.tanks >= 2) {
     notes.add('Weaker against tanks: ${_count(profile.tanks)} build health '
-        'and armor.');
+        'and resistances.');
   }
   return notes;
 }
@@ -78,17 +78,20 @@ class ComparisonRow {
 /// The rows of the side-by-side comparison of [a] and [b]: cost first,
 /// then every stat that either item has, in a stable order.
 List<ComparisonRow> comparisonRows(Item a, Item b) {
-  final labels = <String>{...a.stats.keys, ...b.stats.keys};
   String value(Item item, String label) {
-    final v = item.stats[label];
-    return v == null ? '–' : _format(v);
+    for (final stat in item.stats) {
+      if (stat.label == label) return stat.value;
+    }
+    return '–';
   }
 
+  final labels = <String>{
+    for (final s in a.stats) s.label,
+    for (final s in b.stats) s.label,
+  };
   return [
     ComparisonRow('Cost', '${a.cost} g', '${b.cost} g'),
     for (final label in labels)
       ComparisonRow(label, value(a, label), value(b, label)),
   ];
 }
-
-String _format(num v) => v == v.roundToDouble() ? '${v.round()}' : '$v';

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/game_data.dart';
 import '../state/providers.dart';
+import '../widgets/game_data_gate.dart';
 import '../widgets/page_frame.dart';
 
 /// The start screen: choose the champion you play.
@@ -18,22 +19,19 @@ class ChampionPickerScreen extends ConsumerStatefulWidget {
 class _ChampionPickerScreenState extends ConsumerState<ChampionPickerScreen> {
   // Local UI state: only this screen needs the search text and the filter.
   String _query = '';
-  Role? _role;
+  ChampionClass? _class;
 
   @override
   Widget build(BuildContext context) {
-    final repository = ref.watch(gameDataRepositoryProvider);
-    final q = _query.trim().toLowerCase();
-    final champions = repository
-        .champions()
-        .where((c) => q.isEmpty || c.name.toLowerCase().contains(q))
-        .where((c) => _role == null || c.roles.contains(_role))
-        .toList();
-
     return Scaffold(
       appBar: AppBar(
         title: const Text('BuildCheck'),
         actions: [
+          IconButton(
+            tooltip: 'Refresh game data',
+            icon: const Icon(Icons.refresh),
+            onPressed: () => ref.read(gameDataProvider.notifier).refresh(),
+          ),
           IconButton(
             tooltip: 'Favourites',
             icon: const Icon(Icons.star_outline),
@@ -46,64 +44,91 @@ class _ChampionPickerScreenState extends ConsumerState<ChampionPickerScreen> {
           ),
         ],
       ),
-      body: PageFrame(
-        child: ListView(
-          padding: const EdgeInsets.all(16),
-          children: [
-            Text(
-              'Which champion do you play?',
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              decoration: const InputDecoration(
-                labelText: 'Search champions',
-                prefixIcon: Icon(Icons.search),
-                border: OutlineInputBorder(),
-              ),
-              onChanged: (value) => setState(() => _query = value),
-            ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
+      body: GameDataGate(builder: _content),
+    );
+  }
+
+  Widget _content(BuildContext context, GameData data) {
+    final q = _query.trim().toLowerCase();
+    final champions = [
+      for (final c in data.champions)
+        if ((q.isEmpty || c.name.toLowerCase().contains(q)) &&
+            (_class == null || c.classes.contains(_class)))
+          c,
+    ];
+
+    return PageFrame(
+      child: CustomScrollView(
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            sliver: SliverList.list(
               children: [
-                ChoiceChip(
-                  label: const Text('All roles'),
-                  selected: _role == null,
-                  onSelected: (_) => setState(() => _role = null),
+                Text(
+                  'Which champion do you play?',
+                  style: Theme.of(context).textTheme.titleMedium,
                 ),
-                for (final role in Role.values)
-                  ChoiceChip(
-                    label: Text(role.label),
-                    selected: _role == role,
-                    onSelected: (_) => setState(() => _role = role),
+                const SizedBox(height: 12),
+                TextField(
+                  decoration: const InputDecoration(
+                    labelText: 'Search champions',
+                    prefixIcon: Icon(Icons.search),
+                    border: OutlineInputBorder(),
+                  ),
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ChoiceChip(
+                      label: const Text('All'),
+                      selected: _class == null,
+                      onSelected: (_) => setState(() => _class = null),
+                    ),
+                    for (final c in ChampionClass.values)
+                      ChoiceChip(
+                        label: Text(c.label),
+                        selected: _class == c,
+                        onSelected: (_) => setState(() => _class = c),
+                      ),
+                  ],
+                ),
+                DataLabel(label: data.label),
+                if (champions.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(24),
+                    child: Text(
+                      'No champion matches your search.',
+                      textAlign: TextAlign.center,
+                    ),
                   ),
               ],
             ),
-            DataLabel(label: repository.dataLabel),
-            if (champions.isEmpty)
-              const Padding(
-                padding: EdgeInsets.all(24),
-                child: Text(
-                  'No champion matches your search.',
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            for (final champion in champions)
-              Card(
-                child: ListTile(
-                  title: Text(champion.name),
-                  subtitle: Text(
-                    '${champion.roles.map((r) => r.label).join(', ')} · '
-                    '${champion.damageType.label} damage',
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            sliver: SliverList.builder(
+              itemCount: champions.length,
+              itemBuilder: (context, i) {
+                final c = champions[i];
+                return Card(
+                  child: ListTile(
+                    leading: GameIcon(url: c.imageUrl),
+                    title: Text(c.name),
+                    subtitle: Text(
+                      '${c.classes.map((x) => x.label).join(', ')} · '
+                      '${c.damageType.label} damage',
+                    ),
+                    trailing: const Icon(Icons.chevron_right),
+                    onTap: () => context.go('/champion/${c.id}'),
                   ),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.go('/champion/${champion.id}'),
-                ),
-              ),
-          ],
-        ),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -24,6 +24,10 @@ check passed without running it.
 - Material widgets from `package:material_ui/material_ui.dart`.
 - Layers and state ownership are described in `ARCHITECTURE.md`; follow them.
 - Provider state is replaced, never changed in place.
+- Game data comes only from Data Dragon through `DataDragonRepository`;
+  never call the network from a widget.
+- Tests never use the real network: use `MockClient` or
+  `FakeGameDataRepository` (test/fixtures.dart).
 - Explanations highlight decisions; never write text that tells the player
   what to buy (Riot developer policy).
 
