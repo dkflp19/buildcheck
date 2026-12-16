@@ -6,9 +6,10 @@
 2. *SQL Editor*: run `supabase/migrations/20261216000000_favourites.sql`.
 3. *Authentication > Providers > Email*: keep it on. For a demo you can turn
    off "Confirm email"; then new accounts can sign in at once.
-4. *Project Settings > API*: copy the **Project URL** and the **anon public**
-   key into `config/dev.json` (copy `config/dev.example.json`). Never use the
-   `service_role` key in the app.
+4. *Project Settings > API Keys*: copy the **Project URL** and the
+   **publishable** key (`sb_publishable_…`, or the legacy **anon** key) into
+   `config/dev.json` as `SUPABASE_ANON_KEY` (copy `config/dev.example.json`).
+   Never use the secret / `service_role` key in the app.
 
 ## 2. Server functions and the Riot key
 

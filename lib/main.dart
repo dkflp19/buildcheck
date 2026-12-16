@@ -13,7 +13,7 @@ Future<void> main() async {
     runApp(const MissingConfigApp());
     return;
   }
-  await Supabase.initialize(url: supabaseUrl, anonKey: supabaseAnonKey);
+  await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseAnonKey);
   // Opened once before the app starts, so providers can read it at once.
   final prefs = await SharedPreferences.getInstance();
   runApp(
