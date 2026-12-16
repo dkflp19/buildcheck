@@ -31,8 +31,11 @@ class AboutScreen extends StatelessWidget {
             Text('Privacy', style: theme.textTheme.titleMedium),
             const SizedBox(height: 4),
             const Text(
-              'BuildCheck needs no account and collects no personal data. '
-              'Favourites and a copy of the game data are saved on this device only.',
+              'Your account stores only your email address, a password hash '
+              'and the comparisons you save, on our Supabase server in the EU. '
+              'Your Riot ID is sent to Riot only when you read teams from a '
+              'live game, and it is not saved. You can delete your account '
+              'and all its data at any time under Account.',
             ),
             const SizedBox(height: 16),
             Text('Data', style: theme.textTheme.titleMedium),

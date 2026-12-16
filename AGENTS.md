@@ -26,6 +26,8 @@ check passed without running it.
 - Provider state is replaced, never changed in place.
 - Game data comes only from Data Dragon through `DataDragonRepository`;
   never call the network from a widget.
+- Tests never use a real server: use the fakes in test/fixtures.dart
+  (`FakeAuthRepository`, `FakeFavouritesRepository`, `FakeLiveGameRepository`).
 - Tests never use the real network: use `MockClient` or
   `FakeGameDataRepository` (test/fixtures.dart).
 - Explanations highlight decisions; never write text that tells the player
@@ -35,7 +37,12 @@ check passed without running it.
 
 - Change only the files named in the task. Ask before touching others.
 - Do not add packages or edit `pubspec.yaml` without asking.
-- Never put an API key, token or password in the code or in `config/`.
+- Never put an API key, token or password in the code or in the repository.
+  `config/*.json` holds settings and is ignored by git; only the example is
+  committed. The Riot key and the service-role key exist only as Supabase
+  secrets.
+- Every server table needs row-level security in a migration under
+  `supabase/migrations/`.
 - Do not delete or weaken tests to make them pass.
 - Do not commit, push or open pull requests; the developer does that.
 - Update `ARCHITECTURE.md` in the same change when the structure changes.

@@ -50,11 +50,15 @@ class DataLabel extends StatelessWidget {
 
 /// A square game image (champion, item or rune) with a placeholder when
 /// there is no image or it cannot be loaded, for example offline.
+///
+/// Screen readers announce [semanticLabel]; without one the image is
+/// decorative and skipped, because the name is already written next to it.
 class GameIcon extends StatelessWidget {
-  const GameIcon({super.key, required this.url, this.size = 40});
+  const GameIcon({super.key, required this.url, this.size = 40, this.semanticLabel});
 
   final String url;
   final double size;
+  final String? semanticLabel;
 
   @override
   Widget build(BuildContext context) {
@@ -64,16 +68,24 @@ class GameIcon extends StatelessWidget {
       color: Theme.of(context).colorScheme.surfaceContainerHighest,
       child: Icon(Icons.image_not_supported_outlined, size: size * 0.5),
     );
-    if (url.isEmpty) return placeholder;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(6),
-      child: Image.network(
-        url,
-        width: size,
-        height: size,
-        fit: BoxFit.cover,
-        errorBuilder: (context, error, stackTrace) => placeholder,
-      ),
+    final image = url.isEmpty
+        ? placeholder
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: Image.network(
+              url,
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) => placeholder,
+            ),
+          );
+    return Semantics(
+      container: semanticLabel != null,
+      label: semanticLabel,
+      image: semanticLabel != null,
+      excludeSemantics: true,
+      child: image,
     );
   }
 }

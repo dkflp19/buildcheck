@@ -11,26 +11,29 @@ developer policy).
 
 | Layer | Folder | Contains | May depend on |
 |---|---|---|---|
-| App | `lib/main.dart`, `lib/router.dart` | Opens `SharedPreferences`, `ProviderScope`, `BuildCheckApp`, `createRouter` | screens, state |
+| App | `lib/main.dart`, `lib/router.dart`, `lib/config.dart` | Initialises Supabase and `SharedPreferences`, `ProviderScope`, `BuildCheckApp`, `routerProvider` with the sign-in redirect | screens, state |
 | Screens | `lib/screens/` | One widget per route; local UI state only | state, widgets, models |
 | Widgets | `lib/widgets/` | `GameDataGate`, `EnemyTeamSection`, `EnemyPickerSheet`, `GameIcon`, `PageFrame` | state, models |
 | State | `lib/state/providers.dart` | Riverpod providers | models, data |
 | Models | `lib/models/` | Pure Dart: `Champion`, `Item`, `Rune`, `GameData`, `EnemyProfile`, `matchupNotes`, `comparisonRows`, `SavedComparison`, and `evaluation.dart` (`evaluateItem`, `compareItems`) | nothing from Flutter |
-| Data | `lib/data/` | `data_dragon_parser.dart` (pure), `DataDragonRepository`, `GameDataCache` | models |
+| Data | `lib/data/` | `data_dragon_parser.dart` (pure), `DataDragonRepository`, `GameDataCache`; `backend.dart`: `AuthRepository`, `FavouritesRepository`, `LiveGameRepository` and their Supabase versions | models |
+| Server | `supabase/` | Table `favourites` with row-level security; functions `live-game` (holds the Riot key) and `delete-account` | — |
 
 ## Routes
 
 | Path | Screen | Shows |
 |---|---|---|
-| `/` | `ChampionPickerScreen` | Search and class filter; refresh; tap a champion |
+| `/login` | `LoginScreen` | Sign in or create an account (public) |
+| `/` | `ChampionPickerScreen` | Read teams from my game; search and class filter; refresh |
 | `/champion/:id` | `OptionsScreen` | Enemy team, item search and filter, pick two items |
 | `/champion/:id/compare/:a/:b` | `ComparisonScreen` | Stats table, what each item gives, notes for this enemy team; star to save |
 | `/champion/:id/runes` | `RunesScreen` | Rune trees; pick two runes to read side by side |
-| `/favourites` | `FavouritesScreen` | Saved comparisons |
-| `/about` | `AboutScreen` | Purpose, privacy, data source, Riot legal notice |
+| `/favourites` | `FavouritesScreen` | Saved comparisons (from the server) |
+| `/account` | `AccountScreen` | Email, sign out, delete account |
+| `/about` | `AboutScreen` | Purpose, privacy, data source, Riot legal notice (public) |
 | anything else | `NotFoundScreen` | Via `errorBuilder`; also for unknown IDs |
 
-Addresses carry only IDs (Data Dragon's champion and item IDs). Screens look
+Every page except `/login` and `/about` needs an account: the router's redirect sends signed-out users to `/login?from=…` and back after sign-in. Addresses carry only IDs (Data Dragon's champion and item IDs). Screens look
 the data up on every build.
 
 ## Where state lives
@@ -40,7 +43,8 @@ the data up on every build.
 | Champions, items, runes of the patch | `GameDataNotifier` (`gameDataProvider`, an `AsyncNotifier`) | Every screen shows them; loading, data and error states |
 | Downloaded files | `GameDataCache` (SharedPreferences) | Offline use; one version only |
 | The enemy team (5) and your team (4) | `TeamNotifier` (`enemyTeamProvider`, `allyTeamProvider`) | Shared by the options and comparison screens |
-| Saved comparisons | `FavouritesNotifier` (`favouritesProvider`), stored in SharedPreferences | Shared, and must survive a restart |
+| The signed-in user | `CurrentUserNotifier` (`currentUserProvider`), fed by the auth repository's stream | The router and favourites depend on it |
+| Saved comparisons | `FavouritesNotifier` (`favouritesProvider`, an `AsyncNotifier`), stored in Supabase | Follow the account; reset when the user changes |
 | Search texts, filters, picked items and runes | Each screen's `State` | Only that screen needs them |
 
 ## Data flow
@@ -70,7 +74,21 @@ compare: OptionsScreen picks two item IDs -> context.go('/champion/<id>/compare/
               anti-heal (per enemy healer), your team (missing or extra tanks)
            -> scores, reasons, and a verdict ("fits this game better", or a close call)
 
-save:    star -> FavouritesNotifier.toggle -> new list -> SharedPreferences
+sign in: LoginScreen -> AuthRepository.signIn -> Supabase Auth
+           -> changes stream -> currentUserProvider -> router redirect leaves /login
+           -> favouritesProvider rebuilds for the new user
+
+save:    star -> FavouritesNotifier.toggle -> new list at once -> Supabase upsert/delete
+           -> refused: the old list comes back and a message is shown
+
+live:    "Read teams from my game" -> Riot ID + server -> LiveGameRepository.lookUp
+           -> function live-game (Riot key from a secret):
+              account-v1 by Riot ID -> PUUID -> spectator-v5 active game
+              -> only champion IDs: mine, allies, enemies
+           -> champions by key -> allyTeamProvider / enemyTeamProvider -> /champion/<mine>
+
+delete:  Account -> confirm -> function delete-account (service role on the server)
+           -> auth user deleted -> favourites deleted by cascade -> sign out
 ```
 
 ## Rules
@@ -79,8 +97,9 @@ save:    star -> FavouritesNotifier.toggle -> new list -> SharedPreferences
 - `ref.watch` in `build`, `ref.read` in callbacks.
 - No automatic retries for game data; the user taps Try again.
 - Notes explain ("Cuts healing: 2 enemies heal a lot"); they never say "buy".
-- No personal data, no account, no API key in the app. The Riot legal notice
-  stays on the About screen.
+- Minimal personal data (see docs/PRIVACY.md). No secret in the app: only the
+  public anon key; the Riot key and service role stay on the server. The Riot
+  legal notice stays on the About screen.
 - Tests never use the network: the repository is tested with `MockClient`,
   screens with `FakeGameDataRepository`.
 
@@ -88,6 +107,6 @@ save:    star -> FavouritesNotifier.toggle -> new list -> SharedPreferences
 
 | What | Needs |
 |---|---|
-| Win rates per item and matchup | A backend (Supabase or Firebase) that holds the Riot API key and samples ranked matches (match-v5) within the rate limits |
-| Champion-specific recommendations from real games | The same backend; Riot product registration before any public release |
+| Win rates per item and matchup | A production Riot API key and a collector that samples ranked matches (match-v5) |
+| Public release | Riot product registration; a web page for account deletion (Google Play) |
 | Polish localisation, accessibility pass | — |

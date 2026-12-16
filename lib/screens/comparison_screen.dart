@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/backend.dart';
 import '../models/evaluation.dart';
 import '../models/game_data.dart';
 import '../models/matchup.dart';
@@ -44,7 +45,20 @@ class ComparisonScreen extends ConsumerWidget {
       itemA: itemA,
       itemB: itemB,
     );
-    final isFavourite = ref.watch(favouritesProvider).contains(saved);
+    final favourites = ref.watch(favouritesProvider);
+    final isFavourite = favourites.value?.contains(saved) ?? false;
+
+    Future<void> toggleFavourite() async {
+      try {
+        await ref.read(favouritesProvider.notifier).toggle(saved);
+      } on BackendException catch (e) {
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(e.message)),
+          );
+        }
+      }
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -55,7 +69,8 @@ class ComparisonScreen extends ConsumerWidget {
                 ? 'Remove from favourites'
                 : 'Save to favourites',
             icon: Icon(isFavourite ? Icons.star : Icons.star_outline),
-            onPressed: () => ref.read(favouritesProvider.notifier).toggle(saved),
+            // Disabled until the saved list has loaded.
+            onPressed: favourites.hasValue ? toggleFavourite : null,
           ),
         ],
       ),
@@ -220,11 +235,22 @@ class _ScoreCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              '${evaluation.score.round()} points',
-              style: theme.textTheme.headlineSmall,
+            Semantics(
+              // Its own node, so a screen reader reads it as one sentence.
+              container: true,
+              label: '${item.name}: ${evaluation.score.round()} of 100 points',
+              excludeSemantics: true,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${evaluation.score.round()} points',
+                    style: theme.textTheme.headlineSmall,
+                  ),
+                  LinearProgressIndicator(value: evaluation.score / 100),
+                ],
+              ),
             ),
-            LinearProgressIndicator(value: evaluation.score / 100),
             const SizedBox(height: 8),
             for (final f in evaluation.factors)
               Padding(

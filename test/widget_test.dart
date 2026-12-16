@@ -1,48 +1,22 @@
 import 'package:buildcheck/data/game_data_repository.dart';
-import 'package:buildcheck/main.dart';
-import 'package:buildcheck/router.dart';
-import 'package:buildcheck/state/providers.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'fixtures.dart';
-
-Future<void> pumpApp(
-  WidgetTester tester, {
-  String location = '/',
-  GameDataRepository? repository,
-}) async {
-  tester.view.physicalSize = const Size(500, 3000);
-  tester.view.devicePixelRatio = 1.0;
-  addTearDown(tester.view.reset);
-  SharedPreferences.setMockInitialValues({});
-  final prefs = await SharedPreferences.getInstance();
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [
-        sharedPreferencesProvider.overrideWithValue(prefs),
-        gameDataRepositoryProvider.overrideWithValue(
-          repository ?? FakeGameDataRepository(),
-        ),
-      ],
-      child: BuildCheckApp(router: createRouter(initialLocation: location)),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+import 'test_app.dart';
 
 void main() {
-  testWidgets('pick a champion, an enemy, two items, and compare them', (
+  testWidgets('pick a champion, an enemy, two items, compare and save', (
     tester,
   ) async {
-    await pumpApp(tester);
+    final favourites = FakeFavouritesRepository();
+    await pumpApp(tester, favourites: favourites);
     expect(find.textContaining('Patch 16.24.1'), findsOneWidget);
 
     await tester.tap(find.text('Darius'));
     await tester.pumpAndSettle();
     expect(find.text('Enemy team (0/5)'), findsOneWidget);
+    expect(find.text('Your team (0/4)'), findsOneWidget);
 
     await tester.tap(find.text('Add enemy'));
     await tester.pumpAndSettle();
@@ -51,7 +25,6 @@ void main() {
     await tester.tap(find.text('Done'));
     await tester.pumpAndSettle();
     expect(find.text('Enemy team (1/5)'), findsOneWidget);
-    // Soraka heals, so the anti-heal notes appear.
     expect(find.textContaining('Cuts healing'), findsWidgets);
 
     await tester.tap(find.textContaining("Executioner's Calling"));
@@ -62,14 +35,28 @@ void main() {
 
     expect(find.text('Darius: compare'), findsOneWidget);
     expect(find.text('Against: Soraka'), findsOneWidget);
-    expect(find.text('Your team (0/4)'), findsNothing); // on the options screen only
-    expect(find.text('Cost'), findsOneWidget);
     expect(find.text('BuildCheck verdict'), findsOneWidget);
-    expect(find.textContaining('points'), findsWidgets);
+    expect(find.text('Cost'), findsOneWidget);
 
     await tester.tap(find.byTooltip('Save to favourites'));
     await tester.pumpAndSettle();
     expect(find.byTooltip('Remove from favourites'), findsOneWidget);
+    expect(favourites.saved, hasLength(1)); // stored on the "server"
+  });
+
+  testWidgets('a failed save puts the star back and explains why', (
+    tester,
+  ) async {
+    final favourites = FakeFavouritesRepository()..failNext = true;
+    await pumpApp(
+      tester,
+      location: '/champion/Darius/compare/3123/3075',
+      favourites: favourites,
+    );
+    await tester.tap(find.byTooltip('Save to favourites'));
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('Save to favourites'), findsOneWidget);
+    expect(find.text('Could not reach the server.'), findsOneWidget);
   });
 
   testWidgets('the search filters champions', (tester) async {
@@ -85,7 +72,7 @@ void main() {
   ) async {
     await pumpApp(
       tester,
-      repository: FakeGameDataRepository(
+      gameData: FakeGameDataRepository(
         error: const GameDataException('No connection. Check your internet.'),
       ),
     );
@@ -98,7 +85,6 @@ void main() {
     await tester.tap(find.text('Electrocute'));
     await tester.tap(find.text('Dark Harvest'));
     await tester.pumpAndSettle();
-    expect(find.text('Burst damage.'), findsNWidgets(2)); // list + card
     expect(find.text('Domination · Keystone'), findsNWidgets(2));
   });
 

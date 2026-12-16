@@ -1,7 +1,12 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:buildcheck/data/backend.dart';
 import 'package:buildcheck/data/game_data_repository.dart';
+import 'package:buildcheck/models/account.dart';
 import 'package:buildcheck/models/game_data.dart';
+import 'package:buildcheck/models/live_game.dart';
+import 'package:buildcheck/models/saved_comparison.dart';
 
 /// Small Data Dragon files in the real format, for parser and repository
 /// tests. Values are made up; only the shape matters.
@@ -98,11 +103,11 @@ final runesJson = jsonEncode([
 const testGameData = GameData(
   version: '16.24.1',
   champions: [
-    Champion(id: 'Ahri', name: 'Ahri', title: 'the Nine-Tailed Fox',
+    Champion(id: 'Ahri', key: 103, name: 'Ahri', title: 'the Nine-Tailed Fox',
         classes: [ChampionClass.mage], damageType: DamageType.magic),
-    Champion(id: 'Darius', name: 'Darius', title: 'the Hand of Noxus',
+    Champion(id: 'Darius', key: 122, name: 'Darius', title: 'the Hand of Noxus',
         classes: [ChampionClass.fighter], damageType: DamageType.physical, heals: true),
-    Champion(id: 'Soraka', name: 'Soraka', title: 'the Starchild',
+    Champion(id: 'Soraka', key: 16, name: 'Soraka', title: 'the Starchild',
         classes: [ChampionClass.support], damageType: DamageType.magic, heals: true),
   ],
   items: [
@@ -140,5 +145,100 @@ class FakeGameDataRepository implements GameDataRepository {
     calls++;
     if (error != null) throw error!;
     return data;
+  }
+}
+
+const testUser = AppUser(id: 'user-1', email: 'player@example.com');
+
+/// Accounts in memory. Starts signed in as [testUser] unless told otherwise.
+class FakeAuthRepository implements AuthRepository {
+  FakeAuthRepository({bool signedIn = true}) : _user = signedIn ? testUser : null;
+
+  AppUser? _user;
+  final _changes = StreamController<AppUser?>.broadcast();
+
+  /// When set, sign-in and sign-up fail with this message.
+  String? failWith;
+  bool deleted = false;
+
+  void _set(AppUser? user) {
+    _user = user;
+    _changes.add(user);
+  }
+
+  @override
+  AppUser? get currentUser => _user;
+
+  @override
+  Stream<AppUser?> get changes => _changes.stream;
+
+  @override
+  Future<void> signIn({required String email, required String password}) async {
+    if (failWith != null) throw BackendException(failWith!);
+    _set(AppUser(id: 'user-1', email: email.trim()));
+  }
+
+  @override
+  Future<bool> signUp({required String email, required String password}) async {
+    await signIn(email: email, password: password);
+    return true;
+  }
+
+  @override
+  Future<void> signOut() async => _set(null);
+
+  @override
+  Future<void> deleteAccount() async {
+    deleted = true;
+    _set(null);
+  }
+}
+
+/// Favourites in memory, like the server table.
+class FakeFavouritesRepository implements FavouritesRepository {
+  final saved = <SavedComparison>[];
+  bool failNext = false;
+  int loads = 0;
+
+  void _maybeFail() {
+    if (failNext) {
+      failNext = false;
+      throw const BackendException('Could not reach the server.');
+    }
+  }
+
+  @override
+  Future<List<SavedComparison>> load() async {
+    loads++;
+    return List.of(saved);
+  }
+
+  @override
+  Future<void> add(SavedComparison c) async {
+    _maybeFail();
+    saved.insert(0, c);
+  }
+
+  @override
+  Future<void> remove(SavedComparison c) async {
+    _maybeFail();
+    saved.remove(c);
+  }
+}
+
+/// A live game: you play Darius with Soraka, against Ahri.
+class FakeLiveGameRepository implements LiveGameRepository {
+  FakeLiveGameRepository({this.error});
+
+  final String? error;
+  RiotId? lastRiotId;
+  String? lastPlatform;
+
+  @override
+  Future<LiveGame> lookUp(RiotId riotId, String platform) async {
+    lastRiotId = riotId;
+    lastPlatform = platform;
+    if (error != null) throw BackendException(error!);
+    return const LiveGame(championKey: 122, allyKeys: [16], enemyKeys: [103]);
   }
 }

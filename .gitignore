@@ -1,14 +1,18 @@
+# Flutter / Dart
 .dart_tool/
 build/
-.flutter-plugins*
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
 .idea/
 *.iml
-.metadata
-.packages
-pubspec.lock
-android/
-ios/
-web/
-macos/
-windows/
-linux/
+.vscode/
+
+# Settings with real values stay out of git; the example is committed.
+config/*.json
+!config/dev.example.json
+
+# Signing: never commit keys
+*.jks
+*.keystore
+key.properties

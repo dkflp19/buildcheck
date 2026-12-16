@@ -1,3 +1,4 @@
+import 'package:buildcheck/data/backend.dart';
 import 'package:buildcheck/data/game_data_repository.dart';
 import 'package:buildcheck/models/saved_comparison.dart';
 import 'package:buildcheck/state/providers.dart';
@@ -12,6 +13,8 @@ void main() {
 
   Future<ProviderContainer> makeContainer({
     FakeGameDataRepository? repository,
+    FakeFavouritesRepository? favourites,
+    FakeAuthRepository? auth,
   }) async {
     final container = ProviderContainer.test(
       overrides: [
@@ -19,6 +22,10 @@ void main() {
         gameDataRepositoryProvider.overrideWithValue(
           repository ?? FakeGameDataRepository(),
         ),
+        favouritesRepositoryProvider.overrideWithValue(
+          favourites ?? FakeFavouritesRepository(),
+        ),
+        authRepositoryProvider.overrideWithValue(auth ?? FakeAuthRepository()),
       ],
     );
     return container;
@@ -46,18 +53,52 @@ void main() {
     expect(container.read(enemyTeamProvider), isEmpty);
   });
 
-  test('favourites are saved on the device and survive a restart', () async {
+  test('favourites load from the server for the signed-in user', () async {
+    final favourites = FakeFavouritesRepository();
     const c = SavedComparison(championId: 'Darius', itemA: '3123', itemB: '3075');
-    final first = await makeContainer();
-    await first.read(favouritesProvider.notifier).toggle(c);
-    expect(first.read(favouritesProvider), [c]);
+    favourites.saved.add(c);
+    final container = await makeContainer(favourites: favourites);
+    expect(await container.read(favouritesProvider.future), [c]);
+  });
 
-    // A new container reads the same device store, like a new app start.
-    final second = await makeContainer();
-    expect(second.read(favouritesProvider), [c]);
+  test('a toggle that the server refuses is undone', () async {
+    final favourites = FakeFavouritesRepository();
+    final container = await makeContainer(favourites: favourites);
+    container.listen(favouritesProvider, (_, _) {});
+    await container.read(favouritesProvider.future);
+    const c = SavedComparison(championId: 'Darius', itemA: '3123', itemB: '3075');
 
-    await second.read(favouritesProvider.notifier).toggle(c);
-    expect(second.read(favouritesProvider), isEmpty);
+    favourites.failNext = true;
+    await expectLater(
+      container.read(favouritesProvider.notifier).toggle(c),
+      throwsA(isA<BackendException>()),
+    );
+    expect(container.read(favouritesProvider).value, isEmpty);
+  });
+
+  test('signed out: no favourites, and no server request', () async {
+    final favourites = FakeFavouritesRepository();
+    final container = await makeContainer(
+      favourites: favourites,
+      auth: FakeAuthRepository(signedIn: false),
+    );
+    expect(await container.read(favouritesProvider.future), isEmpty);
+    expect(favourites.loads, 0);
+  });
+
+  test('the current user follows sign-in and sign-out', () async {
+    final auth = FakeAuthRepository(signedIn: false);
+    final container = await makeContainer(auth: auth);
+    container.listen(currentUserProvider, (_, _) {});
+    expect(container.read(currentUserProvider), isNull);
+
+    await auth.signIn(email: 'a@b.cd', password: 'whatever1');
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(currentUserProvider)?.email, 'a@b.cd');
+
+    await auth.signOut();
+    await Future<void>.delayed(Duration.zero);
+    expect(container.read(currentUserProvider), isNull);
   });
 
   test('SavedComparison survives encode and tryParse', () {

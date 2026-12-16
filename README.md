@@ -1,33 +1,37 @@
 # BuildCheck
 
-A mobile companion for League of Legends players. Pick your champion and the
-enemy team, then compare two items or two runes side by side: stats, cost,
-what each one gives, and notes on how it fits this enemy team. BuildCheck
-explains the options; the player decides.
+A mobile companion for League of Legends players. Read both teams from your
+running game (or pick them), then compare two items or two runes: BuildCheck
+scores each item for *this* game, explains why, and says which one fits
+better. The player decides.
 
 Course project for *Multiplatform Mobile Software Engineering in Practice*
-(AGH). Author: Kacper Landowski.
+(AGH). Author: Kacper Landowski. Proposal: [docs/proposal.md](docs/proposal.md).
 
 ## Features
 
-- Every champion, item and rune of the **current patch**, with images, from
-  Riot's public Data Dragon files (no API key needed).
-- Search and filter champions (by class) and items (damage, defence, anti-heal).
-- Enemy team of up to five champions; notes per item such as
-  "Cuts healing: 2 enemies on the enemy team heal a lot".
-- Side-by-side item comparison with a stats table, and rune comparison.
-- Favourites, saved on the device.
-- Works offline with the last downloaded patch; refreshes when a new patch is out.
-- Loading, error and "Try again" states; a refresh keeps the current data on screen.
+- **Account:** sign up and sign in with email and password (Supabase Auth);
+  delete the account and its data from the app.
+- **Live game:** enter your Riot ID and BuildCheck reads both teams from your
+  running game through our server function (the Riot API key never leaves the
+  server).
+- **Real game data:** every champion, item and rune of the current patch, with
+  images, from Riot's Data Dragon; works offline with the last patch.
+- **Evaluation:** each item gets points for gold value, survival against the
+  enemy damage mix, damage (adjusted for tanks and your champion's class),
+  anti-heal and your own team, with a verdict and the reasons.
+- **Rune comparison, favourites** (saved with your account on every device).
+- Loading, empty and error states everywhere; refresh keeps data on screen.
 
 ## Run it
 
-Needs Flutter 3.50.2 or later.
+Needs Flutter 3.50.2 or later and a Supabase project (see
+[docs/SETUP.md](docs/SETUP.md)).
 
 ```bash
-flutter create --platforms=android,ios,web .   # adds the platform folders
+cp config/dev.example.json config/dev.json   # then fill in your Supabase URL and anon key
 flutter pub get
-flutter run -d chrome
+flutter run -d chrome --dart-define-from-file=config/dev.json
 flutter analyze
 flutter test
 ```
@@ -36,21 +40,29 @@ flutter test
 
 | Folder | Contents |
 |---|---|
-| `lib/models/` | Pure Dart: champions, items, runes, matchup notes, comparison rows |
-| `lib/data/` | Data Dragon parser, repository and on-device cache |
-| `lib/state/` | Riverpod providers: game data, enemy team, favourites |
-| `lib/screens/` | Champions, options, item comparison, runes, favourites, about |
-| `lib/widgets/` | Shared widgets: loading/error gate, enemy team picker, images |
-| `test/` | Parser, repository, state, matchup and widget tests (no network) |
+| `lib/models/` | Pure Dart: game data, evaluation, matchup notes, account, live game |
+| `lib/data/` | Data Dragon parser, repository and cache; Supabase repositories |
+| `lib/state/` | Riverpod providers |
+| `lib/screens/` | Login, champions, options, comparison, runes, favourites, account, about |
+| `lib/widgets/` | Loading/error gate, team picker, live game dialog, images |
+| `supabase/` | Database migration (row-level security) and server functions |
+| `test/` | Unit and widget tests, all without a network |
+| `docs/` | Proposal, discovery, privacy, rules, accessibility, setup |
+| `.github/workflows/` | CI quality gate and signed release build from a tag |
 
-See `ARCHITECTURE.md` for the design and `AGENTS.md` for the rules coding
-agents follow.
+See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and
+[AGENTS.md](AGENTS.md) for the rules coding agents follow.
+
+## Release
+
+`git tag v1.0.0 && git push origin v1.0.0` builds a signed App Bundle and APK
+in GitHub Actions and attaches them to a GitHub release. Secrets and signing:
+[docs/SETUP.md](docs/SETUP.md).
 
 ## Not built yet
 
-Win rates from real matches need a Riot API key, which Riot's policies do not
-allow inside an app. That needs a small backend that holds the key and
-collects match statistics; see `ARCHITECTURE.md`, "Next".
+Win rates from real matches: they need a production Riot API key and a data
+collector on the server.
 
 ## Legal
 

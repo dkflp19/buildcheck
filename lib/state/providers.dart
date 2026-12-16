@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show Supabase;
 
+import '../data/backend.dart';
 import '../data/game_data_repository.dart';
+import '../models/account.dart';
 import '../models/game_data.dart';
 import '../models/saved_comparison.dart';
 
@@ -84,29 +87,77 @@ class TeamNotifier extends Notifier<List<String>> {
   void clear() => state = const [];
 }
 
-/// The comparisons the user saved, kept on the device.
-final favouritesProvider =
-    NotifierProvider<FavouritesNotifier, List<SavedComparison>>(
-      FavouritesNotifier.new,
-    );
+// ------------------------------------------------------------ account
 
-class FavouritesNotifier extends Notifier<List<SavedComparison>> {
-  static const _key = 'favourites';
+/// Sign-in, sign-up and sign-out. Tests replace it with a fake.
+final authRepositoryProvider = Provider<AuthRepository>(
+  (ref) => SupabaseAuthRepository(Supabase.instance.client),
+);
 
-  SharedPreferences get _prefs => ref.read(sharedPreferencesProvider);
+/// The signed-in user, or null. The router watches it.
+final currentUserProvider = NotifierProvider<CurrentUserNotifier, AppUser?>(
+  CurrentUserNotifier.new,
+);
 
+class CurrentUserNotifier extends Notifier<AppUser?> {
   @override
-  List<SavedComparison> build() => [
-    for (final s in ref.watch(sharedPreferencesProvider).getStringList(_key) ??
-        const <String>[])
-      ?SavedComparison.tryParse(s),
-  ];
-
-  /// Saves [comparison], or removes it if it is already saved.
-  Future<void> toggle(SavedComparison comparison) async {
-    state = state.contains(comparison)
-        ? [for (final c in state) if (c != comparison) c]
-        : [comparison, ...state];
-    await _prefs.setStringList(_key, [for (final c in state) c.encode()]);
+  AppUser? build() {
+    final repository = ref.watch(authRepositoryProvider);
+    final subscription = repository.changes.listen((user) => state = user);
+    ref.onDispose(subscription.cancel);
+    return repository.currentUser;
   }
 }
+
+// --------------------------------------------------------- favourites
+
+final favouritesRepositoryProvider = Provider<FavouritesRepository>(
+  (ref) => SupabaseFavouritesRepository(Supabase.instance.client),
+);
+
+/// The signed-in user's saved comparisons, stored on the server so they
+/// follow the account to another phone. Empty when nobody is signed in.
+final favouritesProvider =
+    AsyncNotifierProvider<FavouritesNotifier, List<SavedComparison>>(
+      FavouritesNotifier.new,
+      retry: (retryCount, error) => null,
+    );
+
+class FavouritesNotifier extends AsyncNotifier<List<SavedComparison>> {
+  @override
+  Future<List<SavedComparison>> build() async {
+    // A new user gets a new list; nothing carries over between accounts.
+    if (ref.watch(currentUserProvider) == null) return const [];
+    return ref.watch(favouritesRepositoryProvider).load();
+  }
+
+  /// Saves [comparison], or removes it if it is already saved. The list
+  /// changes at once; if the server refuses, it changes back and the
+  /// [BackendException] reaches the caller.
+  Future<void> toggle(SavedComparison comparison) async {
+    final before = state.value ?? const <SavedComparison>[];
+    final saved = before.contains(comparison);
+    state = AsyncData(
+      saved
+          ? [for (final c in before) if (c != comparison) c]
+          : [comparison, ...before],
+    );
+    final repository = ref.read(favouritesRepositoryProvider);
+    try {
+      if (saved) {
+        await repository.remove(comparison);
+      } else {
+        await repository.add(comparison);
+      }
+    } on BackendException {
+      state = AsyncData(before);
+      rethrow;
+    }
+  }
+}
+
+// ---------------------------------------------------------- live game
+
+final liveGameRepositoryProvider = Provider<LiveGameRepository>(
+  (ref) => SupabaseLiveGameRepository(Supabase.instance.client),
+);

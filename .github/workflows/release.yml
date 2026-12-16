@@ -1,0 +1,77 @@
+# The release candidate: a signed Android build made from a tag.
+#   git tag v1.0.0 && git push origin v1.0.0
+#
+# Needs these repository secrets (Settings > Secrets and variables > Actions):
+#   UPLOAD_KEYSTORE      the upload keystore, base64-encoded
+#   KEYSTORE_PASSWORD    its store password
+#   KEY_PASSWORD         its key password
+#   SUPABASE_URL         the Supabase project address
+#   SUPABASE_ANON_KEY    the Supabase anon (public) key
+# See docs/SETUP.md.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write   # to attach the builds to a GitHub release
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - run: flutter pub get
+      - run: flutter analyze
+      - run: flutter test
+      - name: Settings and signing config from encrypted secrets
+        run: |
+          mkdir -p config
+          cat > config/prod.json <<JSON
+          {"SUPABASE_URL": "$SUPABASE_URL", "SUPABASE_ANON_KEY": "$SUPABASE_ANON_KEY"}
+          JSON
+          echo "$UPLOAD_KEYSTORE" | base64 --decode > android/app/upload-keystore.jks
+          cat > android/key.properties <<PROPS
+          storePassword=$KEYSTORE_PASSWORD
+          keyPassword=$KEY_PASSWORD
+          keyAlias=upload
+          storeFile=upload-keystore.jks
+          PROPS
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+          UPLOAD_KEYSTORE: ${{ secrets.UPLOAD_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+      - name: Version from the tag
+        run: echo "BUILD_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
+      - run: >
+          flutter build appbundle --release
+          --build-name=$BUILD_NAME --build-number=${{ github.run_number }}
+          --dart-define-from-file=config/prod.json
+      - name: Stop if the bundle is signed with the debug key
+        run: "! keytool -printcert -jarfile build/app/outputs/bundle/release/app-release.aab | grep -q 'CN=Android Debug'"
+      - run: >
+          flutter build apk --release
+          --build-name=$BUILD_NAME --build-number=${{ github.run_number }}
+          --dart-define-from-file=config/prod.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-candidate-${{ github.ref_name }}
+          path: |
+            build/app/outputs/bundle/release/app-release.aab
+            build/app/outputs/flutter-apk/app-release.apk
+      - name: Attach the builds to a GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >
+          gh release create "$GITHUB_REF_NAME"
+          build/app/outputs/bundle/release/app-release.aab
+          build/app/outputs/flutter-apk/app-release.apk
+          --title "BuildCheck $GITHUB_REF_NAME" --generate-notes
