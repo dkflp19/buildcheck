@@ -66,7 +66,10 @@ Deno.serve(async (req) => {
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
   );
-  const report = { requests: 0, queued: 0, matches: 0, skipped: 0, stoppedEarly: false };
+  const report = {
+    requests: 0, queued: 0, matches: 0, skipped: 0,
+    stoppedEarly: false, problem: "",
+  };
   const items = new Map<string, Counts>();
   const matchups = new Map<string, Counts>();
   const done: string[] = [];
@@ -144,8 +147,9 @@ Deno.serve(async (req) => {
       report.matches++;
     }
   } catch (e) {
-    if (!(e instanceof OutOfBudget)) throw e;
+    // Out of budget, or Riot did not answer: keep what this run collected.
     report.stoppedEarly = true;
+    if (!(e instanceof OutOfBudget)) report.problem = String(e);
   }
 
   // 3. Save everything from this run in one transaction.
