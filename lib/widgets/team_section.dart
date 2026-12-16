@@ -5,22 +5,43 @@ import '../models/game_data.dart';
 import '../state/providers.dart';
 import 'page_frame.dart';
 
-/// The enemy team as chips, with a button that opens the champion picker.
-class EnemyTeamSection extends ConsumerWidget {
-  const EnemyTeamSection({
+/// Which team a section edits.
+enum TeamSide {
+  allies('Your team', 'Add teammate'),
+  enemies('Enemy team', 'Add enemy');
+
+  const TeamSide(this.title, this.addLabel);
+
+  final String title;
+  final String addLabel;
+
+  NotifierProvider<TeamNotifier, List<String>> get provider =>
+      this == allies ? allyTeamProvider : enemyTeamProvider;
+}
+
+/// A team as chips, with a button that opens the champion picker.
+class TeamSection extends ConsumerWidget {
+  const TeamSection({
     super.key,
+    required this.side,
     required this.champions,
     required this.ownChampionId,
   });
 
+  final TeamSide side;
   final List<Champion> champions;
   final String ownChampionId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final ids = ref.watch(enemyTeamProvider);
-    final team = ref.read(enemyTeamProvider.notifier);
-    final full = ids.length >= EnemyTeamNotifier.maxEnemies;
+    final ids = ref.watch(side.provider);
+    final team = ref.read(side.provider.notifier);
+    // A champion can only be in one team, and not be you.
+    final taken = {
+      ownChampionId,
+      ...ref.watch(allyTeamProvider),
+      ...ref.watch(enemyTeamProvider),
+    };
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -29,7 +50,7 @@ class EnemyTeamSection extends ConsumerWidget {
           children: [
             Expanded(
               child: Text(
-                'Enemy team (${ids.length}/${EnemyTeamNotifier.maxEnemies})',
+                '${side.title} (${ids.length}/${team.maxSize})',
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
@@ -49,17 +70,18 @@ class EnemyTeamSection extends ConsumerWidget {
                   label: Text(c.name),
                   onDeleted: () => team.toggle(c.id),
                 ),
-            if (!full)
+            if (ids.length < team.maxSize)
               ActionChip(
                 avatar: const Icon(Icons.add),
-                label: const Text('Add enemy'),
+                label: Text(side.addLabel),
                 onPressed: () => showModalBottomSheet<void>(
                   context: context,
                   isScrollControlled: true,
-                  builder: (_) => EnemyPickerSheet(
+                  builder: (_) => TeamPickerSheet(
+                    side: side,
                     champions: [
                       for (final c in champions)
-                        if (c.id != ownChampionId) c,
+                        if (!taken.contains(c.id) || ids.contains(c.id)) c,
                     ],
                   ),
                 ),
@@ -71,23 +93,26 @@ class EnemyTeamSection extends ConsumerWidget {
   }
 }
 
-/// A searchable list of champions to add to or remove from the enemy team.
-class EnemyPickerSheet extends ConsumerStatefulWidget {
-  const EnemyPickerSheet({super.key, required this.champions});
+/// A searchable list of champions to add to or remove from one team.
+class TeamPickerSheet extends ConsumerStatefulWidget {
+  const TeamPickerSheet({super.key, required this.side, required this.champions});
 
+  final TeamSide side;
   final List<Champion> champions;
 
   @override
-  ConsumerState<EnemyPickerSheet> createState() => _EnemyPickerSheetState();
+  ConsumerState<TeamPickerSheet> createState() => _TeamPickerSheetState();
 }
 
-class _EnemyPickerSheetState extends ConsumerState<EnemyPickerSheet> {
+class _TeamPickerSheetState extends ConsumerState<TeamPickerSheet> {
   String _query = '';
 
   @override
   Widget build(BuildContext context) {
-    final ids = ref.watch(enemyTeamProvider);
-    final full = ids.length >= EnemyTeamNotifier.maxEnemies;
+    final provider = widget.side.provider;
+    final ids = ref.watch(provider);
+    final max = ref.read(provider.notifier).maxSize;
+    final full = ids.length >= max;
     final q = _query.trim().toLowerCase();
     final shown = [
       for (final c in widget.champions)
@@ -105,7 +130,7 @@ class _EnemyPickerSheetState extends ConsumerState<EnemyPickerSheet> {
                 children: [
                   Expanded(
                     child: Text(
-                      'Enemy team (${ids.length}/${EnemyTeamNotifier.maxEnemies})',
+                      '${widget.side.title} (${ids.length}/$max)',
                       style: Theme.of(context).textTheme.titleMedium,
                     ),
                   ),
@@ -121,7 +146,7 @@ class _EnemyPickerSheetState extends ConsumerState<EnemyPickerSheet> {
               child: TextField(
                 autofocus: true,
                 decoration: const InputDecoration(
-                  labelText: 'Search enemy champions',
+                  labelText: 'Search champions',
                   prefixIcon: Icon(Icons.search),
                   border: OutlineInputBorder(),
                 ),
@@ -137,7 +162,7 @@ class _EnemyPickerSheetState extends ConsumerState<EnemyPickerSheet> {
                   return CheckboxListTile(
                     value: picked,
                     onChanged: picked || !full
-                        ? (_) => ref.read(enemyTeamProvider.notifier).toggle(c.id)
+                        ? (_) => ref.read(provider.notifier).toggle(c.id)
                         : null,
                     secondary: GameIcon(url: c.imageUrl, size: 32),
                     title: Text(c.name),

@@ -118,6 +118,36 @@ Item? _item(String id, Map<String, dynamic> raw, String version) {
   );
 }
 
+/// The gold value of one point of each stat on this patch, worked out from
+/// the basic items that give a single stat (Long Sword: 350 g for 10 Attack
+/// Damage, so 35 g per point). When several items give the same stat, the
+/// cheapest price wins, because some basic items also have a passive.
+Map<String, double> parseStatGoldValues(Map<String, dynamic> json) {
+  final data = json['data'] as Map<String, dynamic>;
+  final prices = <String, double>{};
+  for (final raw in data.values) {
+    final item = raw as Map<String, dynamic>;
+    final maps = item['maps'] as Map<String, dynamic>?;
+    final gold = item['gold'] as Map<String, dynamic>?;
+    final from = item['from'] as List<dynamic>? ?? const [];
+    if (maps?['11'] != true || gold?['purchasable'] != true || from.isNotEmpty) {
+      continue;
+    }
+    final stats = parseStats(item['description'] as String? ?? '');
+    if (stats.length != 1) continue;
+    final amount = double.tryParse(
+      RegExp(r'\d+(\.\d+)?').firstMatch(stats.single.value)?.group(0) ?? '',
+    );
+    final cost = (gold!['total'] as num).toDouble();
+    if (amount == null || amount <= 0 || cost <= 0) continue;
+    final price = cost / amount;
+    final label = stats.single.label;
+    final known = prices[label];
+    if (known == null || price < known) prices[label] = price;
+  }
+  return prices;
+}
+
 final _statsBlock = RegExp(r'<stats>(.*?)</stats>', dotAll: true);
 final _statLine = RegExp(r'<attention>\s*([^<]+?)\s*</attention>\s*([^<]+)');
 

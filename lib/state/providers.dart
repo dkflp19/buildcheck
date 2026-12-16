@@ -45,16 +45,23 @@ class GameDataNotifier extends AsyncNotifier<GameData> {
   }
 }
 
-/// The enemy team the user entered: up to five champion IDs.
+/// The enemy team: up to five champion IDs.
 ///
-/// Shared by every screen, so the team stays when the user switches
+/// Shared by every screen, so the teams stay when the user switches
 /// champions or opens a comparison.
-final enemyTeamProvider = NotifierProvider<EnemyTeamNotifier, List<String>>(
-  EnemyTeamNotifier.new,
+final enemyTeamProvider = NotifierProvider<TeamNotifier, List<String>>(
+  () => TeamNotifier(maxSize: 5),
 );
 
-class EnemyTeamNotifier extends Notifier<List<String>> {
-  static const maxEnemies = 5;
+/// Your four teammates.
+final allyTeamProvider = NotifierProvider<TeamNotifier, List<String>>(
+  () => TeamNotifier(maxSize: 4),
+);
+
+class TeamNotifier extends Notifier<List<String>> {
+  TeamNotifier({required this.maxSize});
+
+  final int maxSize;
 
   @override
   List<String> build() => const [];
@@ -64,9 +71,14 @@ class EnemyTeamNotifier extends Notifier<List<String>> {
   void toggle(String championId) {
     if (state.contains(championId)) {
       state = [for (final id in state) if (id != championId) id];
-    } else if (state.length < maxEnemies) {
+    } else if (state.length < maxSize) {
       state = [...state, championId];
     }
+  }
+
+  /// Replaces the whole team, for example when it is read from the game.
+  void set(List<String> championIds) {
+    state = List.unmodifiable(championIds.take(maxSize));
   }
 
   void clear() => state = const [];

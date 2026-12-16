@@ -15,7 +15,7 @@ developer policy).
 | Screens | `lib/screens/` | One widget per route; local UI state only | state, widgets, models |
 | Widgets | `lib/widgets/` | `GameDataGate`, `EnemyTeamSection`, `EnemyPickerSheet`, `GameIcon`, `PageFrame` | state, models |
 | State | `lib/state/providers.dart` | Riverpod providers | models, data |
-| Models | `lib/models/` | Pure Dart: `Champion`, `Item`, `Rune`, `GameData`, `EnemyProfile`, `matchupNotes`, `comparisonRows`, `SavedComparison` | nothing from Flutter |
+| Models | `lib/models/` | Pure Dart: `Champion`, `Item`, `Rune`, `GameData`, `EnemyProfile`, `matchupNotes`, `comparisonRows`, `SavedComparison`, and `evaluation.dart` (`evaluateItem`, `compareItems`) | nothing from Flutter |
 | Data | `lib/data/` | `data_dragon_parser.dart` (pure), `DataDragonRepository`, `GameDataCache` | models |
 
 ## Routes
@@ -39,7 +39,7 @@ the data up on every build.
 |---|---|---|
 | Champions, items, runes of the patch | `GameDataNotifier` (`gameDataProvider`, an `AsyncNotifier`) | Every screen shows them; loading, data and error states |
 | Downloaded files | `GameDataCache` (SharedPreferences) | Offline use; one version only |
-| The enemy team | `EnemyTeamNotifier` (`enemyTeamProvider`) | Shared by the options and comparison screens |
+| The enemy team (5) and your team (4) | `TeamNotifier` (`enemyTeamProvider`, `allyTeamProvider`) | Shared by the options and comparison screens |
 | Saved comparisons | `FavouritesNotifier` (`favouritesProvider`), stored in SharedPreferences | Shared, and must survive a restart |
 | Search texts, filters, picked items and runes | Each screen's `State` | Only that screen needs them |
 
@@ -63,7 +63,12 @@ refresh: Refresh -> GameDataNotifier.refresh()
 
 compare: OptionsScreen picks two item IDs -> context.go('/champion/<id>/compare/<a>/<b>')
            -> ComparisonScreen looks up champion and items in GameData
-           -> comparisonRows(a, b), matchupNotes(item, EnemyProfile.of(enemies))
+           -> compareItems(a, b, GameContext(champion, allies, enemies, statGold))
+              per item: gold value (stats priced like the patch's basic items),
+              survival (effective health against the enemy damage mix),
+              damage (adjusted for enemy tanks and the champion's class),
+              anti-heal (per enemy healer), your team (missing or extra tanks)
+           -> scores, reasons, and a verdict ("fits this game better", or a close call)
 
 save:    star -> FavouritesNotifier.toggle -> new list -> SharedPreferences
 ```
