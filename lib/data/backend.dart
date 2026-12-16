@@ -228,7 +228,13 @@ Future<T> _guard<T>(Future<T> Function() action) async {
       message is String ? message : 'The server answered ${e.status}.',
     );
   } on PostgrestException catch (e) {
-    throw BackendException('Could not save: ${e.message}');
+    // PGRST205: the table does not exist, so the server is not set up yet.
+    if (e.code == 'PGRST205' || e.message.contains('Could not find the table')) {
+      throw const BackendException(
+        'This part is not set up on the server yet (see docs/SETUP.md).',
+      );
+    }
+    throw BackendException('The server refused the request: ${e.message}');
   } on TypeError {
     // The answer did not have the expected shape.
     throw const BackendException('The server sent an unexpected answer.');
