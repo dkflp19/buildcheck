@@ -5,7 +5,26 @@
 // function (Supabase checks their token). The answer contains champion IDs
 // only, never other players' names or IDs.
 
-import { corsHeaders, fail, json } from "../_shared/http.ts";
+// Helpers (kept in this file so it can be pasted into the Supabase dashboard).
+
+const corsHeaders = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers":
+    "authorization, x-client-info, apikey, content-type",
+  "Access-Control-Allow-Methods": "POST, OPTIONS",
+};
+
+function json(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { ...corsHeaders, "Content-Type": "application/json" },
+  });
+}
+
+/// An error the app shows to the user as it is.
+function fail(message: string, status: number): Response {
+  return json({ message }, status);
+}
 
 // Platform (server) -> regional route for account-v1.
 const regions: Record<string, string> = {

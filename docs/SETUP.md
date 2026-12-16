@@ -13,9 +13,16 @@
 
 ## 2. Server functions and the Riot key
 
-1. Get a development key at https://developer.riotgames.com (it expires
-   every 24 hours).
-2. Install the Supabase CLI (`npm i -g supabase` or `npx supabase`), then:
+1. Get a development key at https://developer.riotgames.com (sign in with
+   your Riot account; the key starts with `RGAPI-` and expires every 24 hours).
+2. In the Supabase dashboard: *Edge Functions > Secrets*: add
+   `RIOT_API_KEY` with that key. Renew it there every day you use it.
+3. *Edge Functions > Deploy a new function > Via Editor*: name it
+   `live-game`, paste `supabase/functions/live-game/index.ts`, deploy.
+   Repeat with `delete-account` and `supabase/functions/delete-account/index.ts`.
+   Keep "Verify JWT" on for both, so only signed-in users can call them.
+
+With the Supabase CLI instead (needs Node.js):
 
 ```bash
 npx supabase login
@@ -24,8 +31,6 @@ npx supabase secrets set RIOT_API_KEY=RGAPI-...
 npx supabase functions deploy live-game
 npx supabase functions deploy delete-account
 ```
-
-Renew the Riot key every day with `secrets set` while you use a development key.
 
 ## 3. Run the app
 
