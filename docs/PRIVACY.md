@@ -16,8 +16,16 @@ child can consent to data processing from the age of 16.
 | Riot ID entered for a live game | Sent once to our server function and to Riot | To find the player's running game | **Not stored** by BuildCheck | Yes |
 | Champions in a live game | Returned to the app, kept in memory | To fill in the teams | Until the app closes | No (no names or IDs of other players) |
 | Game data (champions, items, runes) | On the device (SharedPreferences) | Offline use | Until the next patch | No |
+| PUUIDs of ranked players (collector) | Supabase table `collector_players`, server only | To find their ranked games for the win-rate statistics | While collecting; can be emptied at any time | Pseudonymous: Riot's encrypted player IDs, no names |
+| IDs of collected matches | Supabase tables `collected_matches`, `match_queue`, server only | To count every game once | While collecting | No |
+| Win-rate statistics | Supabase tables `item_stats`, `matchup_item_stats` | Shown in the app | Per patch | No: only sums per champion and item |
 
 No analytics, no ads, no tracking, no crash-report service.
+
+The win-rate collector stores no names and no per-player results: only the
+pseudonymous IDs it needs to find games, and totals per champion and item.
+No app user can read the collector tables (row-level security with no
+policies).
 
 ## Legal basis and rights
 

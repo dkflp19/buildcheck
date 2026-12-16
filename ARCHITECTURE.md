@@ -17,7 +17,7 @@ developer policy).
 | State | `lib/state/providers.dart` | Riverpod providers | models, data |
 | Models | `lib/models/` | Pure Dart: `Champion`, `Item`, `Rune`, `GameData`, `EnemyProfile`, `matchupNotes`, `comparisonRows`, `SavedComparison`, and `evaluation.dart` (`evaluateItem`, `compareItems`) | nothing from Flutter |
 | Data | `lib/data/` | `data_dragon_parser.dart` (pure), `DataDragonRepository`, `GameDataCache`; `backend.dart`: `AuthRepository`, `FavouritesRepository`, `LiveGameRepository` and their Supabase versions | models |
-| Server | `supabase/` | Table `favourites` with row-level security; functions `live-game` (holds the Riot key) and `delete-account` | — |
+| Server | `supabase/` | Table `favourites` with row-level security; win-rate tables; functions `live-game` (holds the Riot key), `delete-account` and `collect-matches` (run by pg_cron) | — |
 
 ## Routes
 
@@ -87,6 +87,16 @@ live:    "Read teams from my game" -> Riot ID + server -> LiveGameRepository.loo
               -> only champion IDs: mine, allies, enemies
            -> champions by key -> allyTeamProvider / enemyTeamProvider -> /champion/<mine>
 
+stats:   pg_cron every 3 min -> collect-matches (token-protected, service role)
+           -> Challenger ladder -> players -> match-v5 IDs -> queue
+           -> up to 80 Riot requests: match details -> per participant: final items, win,
+              lane opponent (same teamPosition) -> sums per patch/champion/item
+           -> record_match_stats (one transaction: counts added, matches marked collected)
+         ComparisonScreen -> itemWinRatesProvider((version, championKey, opponentKey))
+           -> item_stats / matchup_item_stats for this patch and the previous one
+           -> combinePatches -> Wilson interval, two-proportion z-test -> "clearly more often"
+              or "within chance" or "not enough games"
+
 delete:  Account -> confirm -> function delete-account (service role on the server)
            -> auth user deleted -> favourites deleted by cascade -> sign out
 ```
@@ -107,6 +117,6 @@ delete:  Account -> confirm -> function delete-account (service role on the serv
 
 | What | Needs |
 |---|---|
-| Win rates per item and matchup | A production Riot API key and a collector that samples ranked matches (match-v5) |
+| More win-rate data, other ranks and servers | A production Riot API key |
 | Public release | Riot product registration; a web page for account deletion (Google Play) |
 | Polish localisation, accessibility pass | — |

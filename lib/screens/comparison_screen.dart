@@ -10,6 +10,7 @@ import '../models/saved_comparison.dart';
 import '../state/providers.dart';
 import '../widgets/game_data_gate.dart';
 import '../widgets/page_frame.dart';
+import '../widgets/win_rate_card.dart';
 import 'not_found_screen.dart';
 
 /// Two items evaluated for one champion, its team and the enemy team.
@@ -162,6 +163,14 @@ class ComparisonScreen extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: 8),
+          WinRateCard(
+            version: data.version,
+            champion: champion,
+            a: a,
+            b: b,
+            enemies: enemies,
+          ),
+          const SizedBox(height: 8),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -186,7 +195,7 @@ class ComparisonScreen extends ConsumerWidget {
           _StatsTable(comparison: comparison),
           const SizedBox(height: 8),
           Text(
-            'The score is a rule-based estimate from each item\'s real stats, '
+            'The points are a rule-based estimate from each item\'s real stats, '
             'its price compared with basic items, and the champions in both '
             'teams. It is not based on match results.',
             style: theme.textTheme.bodySmall,

@@ -3,6 +3,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../models/account.dart';
 import '../models/live_game.dart';
 import '../models/saved_comparison.dart';
+import '../models/win_stats.dart';
 
 /// A failure the app can explain to the user.
 class BackendException implements Exception {
@@ -161,6 +162,52 @@ class SupabaseLiveGameRepository implements LiveGameRepository {
         }
         return LiveGame.fromJson(data);
       });
+}
+
+// --------------------------------------------------------------- win rates
+
+abstract interface class StatsRepository {
+  /// Item win rates for [championKey] on [patch] (see win_stats.dart).
+  /// When [opponentKey] is given: only games against that lane opponent.
+  Future<Map<String, WinStat>> itemWinRates({
+    required String patch,
+    required int championKey,
+    int? opponentKey,
+  });
+}
+
+/// Reads the tables that the collect-matches function fills.
+class SupabaseStatsRepository implements StatsRepository {
+  SupabaseStatsRepository(this._client);
+
+  final SupabaseClient _client;
+
+  @override
+  Future<Map<String, WinStat>> itemWinRates({
+    required String patch,
+    required int championKey,
+    int? opponentKey,
+  }) => _guard(() async {
+    final rows = opponentKey == null
+        ? await _client
+              .from('item_stats')
+              .select('item_id, games, wins')
+              .eq('patch', patch)
+              .eq('champion_key', championKey)
+        : await _client
+              .from('matchup_item_stats')
+              .select('item_id, games, wins')
+              .eq('patch', patch)
+              .eq('champion_key', championKey)
+              .eq('opponent_key', opponentKey);
+    return {
+      for (final row in rows)
+        '${row['item_id']}': WinStat(
+          games: (row['games'] as num).toInt(),
+          wins: (row['wins'] as num).toInt(),
+        ),
+    };
+  });
 }
 
 // ----------------------------------------------------------------- errors

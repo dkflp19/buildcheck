@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../data/backend.dart';
 import '../data/game_data_repository.dart';
 import '../models/game_data.dart';
 import '../state/providers.dart';
@@ -66,6 +67,8 @@ class GameDataGate extends ConsumerWidget {
   }
 }
 
-String describeFailure(Object error) => error is GameDataException
-    ? error.message
-    : 'Something went wrong. Please try again.';
+String describeFailure(Object error) => switch (error) {
+  GameDataException(:final message) => message,
+  BackendException(:final message) => message,
+  _ => 'Something went wrong. Please try again.',
+};

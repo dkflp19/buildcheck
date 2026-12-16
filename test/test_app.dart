@@ -18,6 +18,7 @@ Future<void> pumpApp(
   FakeAuthRepository? auth,
   FakeFavouritesRepository? favourites,
   FakeLiveGameRepository? liveGame,
+  FakeStatsRepository? stats,
   Size size = const Size(500, 3000),
 }) async {
   tester.view.physicalSize = size;
@@ -39,6 +40,9 @@ Future<void> pumpApp(
         ),
         liveGameRepositoryProvider.overrideWithValue(
           liveGame ?? FakeLiveGameRepository(),
+        ),
+        statsRepositoryProvider.overrideWithValue(
+          stats ?? FakeStatsRepository(),
         ),
       ],
       child: const BuildCheckApp(),

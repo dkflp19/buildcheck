@@ -8,6 +8,7 @@ import '../data/game_data_repository.dart';
 import '../models/account.dart';
 import '../models/game_data.dart';
 import '../models/saved_comparison.dart';
+import '../models/win_stats.dart';
 
 /// The device's key-value store. main() opens it before the app starts and
 /// overrides this provider; tests override it with an in-memory store.
@@ -160,4 +161,41 @@ class FavouritesNotifier extends AsyncNotifier<List<SavedComparison>> {
 
 final liveGameRepositoryProvider = Provider<LiveGameRepository>(
   (ref) => SupabaseLiveGameRepository(Supabase.instance.client),
+);
+
+// ---------------------------------------------------------- win rates
+
+final statsRepositoryProvider = Provider<StatsRepository>(
+  (ref) => SupabaseStatsRepository(Supabase.instance.client),
+);
+
+/// Which win rates to load: a champion on a game version, optionally only
+/// against one lane opponent.
+typedef WinRateQuery = ({String version, int championKey, int? opponentKey});
+
+/// Item win rates from real ranked games. Forgotten when no screen shows
+/// them, so opening a comparison later loads fresh numbers.
+final itemWinRatesProvider = FutureProvider.family<ItemWinRates, WinRateQuery>(
+  (ref, query) async {
+    final repository = ref.watch(statsRepositoryProvider);
+    final current = patchOf(query.version);
+    final previous = previousPatch(current);
+    Future<Map<String, WinStat>> load(String patch) => repository.itemWinRates(
+      patch: patch,
+      championKey: query.championKey,
+      opponentKey: query.opponentKey,
+    );
+    final rows = await Future.wait([
+      load(current),
+      if (previous != null) load(previous),
+    ]);
+    return combinePatches(
+      current: current,
+      currentRows: rows[0],
+      previous: previous,
+      previousRows: rows.length > 1 ? rows[1] : const {},
+    );
+  },
+  isAutoDispose: true,
+  retry: (retryCount, error) => null,
 );

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/game_data.dart';
 import '../models/matchup.dart';
+import '../models/win_stats.dart';
 import '../state/providers.dart';
 import '../widgets/team_section.dart';
 import '../widgets/game_data_gate.dart';
@@ -28,6 +29,7 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
   final List<String> _picked = [];
   String _query = '';
   _ItemFilter _filter = _ItemFilter.all;
+  bool _byWinRate = false;
 
   void _togglePick(String itemId) {
     setState(() {
@@ -101,6 +103,12 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
     ];
     final profile = EnemyProfile.of(enemies);
     final q = _query.trim().toLowerCase();
+    // Win rates from real games; the list works without them too.
+    final rates = ref
+        .watch(itemWinRatesProvider(
+          (version: data.version, championKey: champion.key, opponentKey: null),
+        ))
+        .value;
     final items = [
       for (final item in data.items)
         if (item.suits(champion.damageType) &&
@@ -108,6 +116,14 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
             (q.isEmpty || item.name.toLowerCase().contains(q)))
           item,
     ];
+    if (_byWinRate && rates != null) {
+      // Items with enough games first, highest win rate first.
+      double key(Item i) {
+        final s = rates.of(i.id);
+        return s.enough ? s.rate : -1;
+      }
+      items.sort((x, y) => key(y).compareTo(key(x)));
+    }
 
     return PageFrame(
       child: CustomScrollView(
@@ -197,6 +213,12 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                         selected: _filter == filter,
                         onSelected: (_) => setState(() => _filter = filter),
                       ),
+                    FilterChip(
+                      avatar: const Icon(Icons.query_stats),
+                      label: const Text('Highest win rate first'),
+                      selected: _byWinRate,
+                      onSelected: (v) => setState(() => _byWinRate = v),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -232,6 +254,15 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         if (item.plaintext.isNotEmpty) Text(item.plaintext),
+                        if (rates != null && rates.of(item.id).enough)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 4),
+                            child: Text(
+                              'Win rate ${formatRate(rates.of(item.id).rate)}'
+                              ' · ${rates.of(item.id).games} games',
+                              style: theme.textTheme.labelMedium,
+                            ),
+                          ),
                         for (final note in notes)
                           Padding(
                             padding: const EdgeInsets.only(top: 4),
