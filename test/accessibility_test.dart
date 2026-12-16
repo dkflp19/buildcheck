@@ -28,7 +28,7 @@ void main() {
     for (final name in ['Favourites', 'Account', 'About', 'Refresh game data']) {
       expect(
         tester.getSemantics(find.byTooltip(name)),
-        containsSemantics(tooltip: name),
+        isSemantics(tooltip: name),
         reason: name,
       );
     }
