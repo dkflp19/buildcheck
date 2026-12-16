@@ -29,3 +29,7 @@ create policy "Update own favourites" on public.favourites
   for update to authenticated
   using ((select auth.uid()) = user_id)
   with check ((select auth.uid()) = user_id);
+
+-- Newer projects do not grant table access to the API roles automatically.
+grant select, insert, update, delete on public.favourites to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
