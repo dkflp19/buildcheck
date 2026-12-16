@@ -16,6 +16,16 @@ class SavedComparison {
   /// The address that opens this comparison.
   String get location => '/champion/$championId/compare/$itemA/$itemB';
 
+  /// A compact form for storage: 'Darius|3123|3075'.
+  String encode() => '$championId|$itemA|$itemB';
+
+  /// The comparison stored by [encode], or null when [s] is not one.
+  static SavedComparison? tryParse(String s) {
+    final parts = s.split('|');
+    if (parts.length != 3 || parts.any((p) => p.isEmpty)) return null;
+    return SavedComparison(championId: parts[0], itemA: parts[1], itemB: parts[2]);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is SavedComparison &&

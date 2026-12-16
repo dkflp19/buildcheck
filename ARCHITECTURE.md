@@ -2,58 +2,87 @@
 
 ## Purpose
 
-Help a League of Legends player choose between two items for a specific
-enemy team, by comparing them side by side and explaining the trade-offs.
-The app highlights decisions; it never dictates them (Riot developer policy).
+Help a League of Legends player choose between two items or runes for a
+specific enemy team, by comparing them side by side and explaining the
+trade-offs. The app highlights decisions; it never dictates them (Riot
+developer policy).
 
 ## Layers (dependencies point down only)
 
 | Layer | Folder | Contains | May depend on |
 |---|---|---|---|
-| App | `lib/main.dart`, `lib/router.dart` | `ProviderScope`, `BuildCheckApp`, `createRouter` | screens |
+| App | `lib/main.dart`, `lib/router.dart` | Opens `SharedPreferences`, `ProviderScope`, `BuildCheckApp`, `createRouter` | screens, state |
 | Screens | `lib/screens/` | One widget per route; local UI state only | state, widgets, models |
-| State | `lib/state/` | Riverpod providers | models, data |
-| Widgets | `lib/widgets/` | Reusable layout (`PageFrame`, `DataLabel`) | models |
-| Models | `lib/models/` | Pure Dart: `Champion`, `Item`, `EnemyProfile`, `matchupNotes`, `comparisonRows`, `SavedComparison` | nothing from Flutter |
-| Data | `lib/data/` | `GameDataRepository`, `SampleGameDataRepository`, sample data | models |
+| Widgets | `lib/widgets/` | `GameDataGate`, `EnemyTeamSection`, `EnemyPickerSheet`, `GameIcon`, `PageFrame` | state, models |
+| State | `lib/state/providers.dart` | Riverpod providers | models, data |
+| Models | `lib/models/` | Pure Dart: `Champion`, `Item`, `Rune`, `GameData`, `EnemyProfile`, `matchupNotes`, `comparisonRows`, `SavedComparison` | nothing from Flutter |
+| Data | `lib/data/` | `data_dragon_parser.dart` (pure), `DataDragonRepository`, `GameDataCache` | models |
 
 ## Routes
 
 | Path | Screen | Shows |
 |---|---|---|
-| `/` | `ChampionPickerScreen` | Search and role filter; tap a champion |
-| `/champion/:id` | `OptionsScreen` | Enemy team chips (max 5) and the items that suit the champion; pick two |
-| `/champion/:id/compare/:a/:b` | `ComparisonScreen` | Stats table, strengths, weaknesses, notes for this enemy team; star to save |
+| `/` | `ChampionPickerScreen` | Search and class filter; refresh; tap a champion |
+| `/champion/:id` | `OptionsScreen` | Enemy team, item search and filter, pick two items |
+| `/champion/:id/compare/:a/:b` | `ComparisonScreen` | Stats table, what each item gives, notes for this enemy team; star to save |
+| `/champion/:id/runes` | `RunesScreen` | Rune trees; pick two runes to read side by side |
 | `/favourites` | `FavouritesScreen` | Saved comparisons |
-| `/about` | `AboutScreen` | Purpose, privacy, Riot legal notice |
+| `/about` | `AboutScreen` | Purpose, privacy, data source, Riot legal notice |
 | anything else | `NotFoundScreen` | Via `errorBuilder`; also for unknown IDs |
 
-Addresses carry only IDs. Screens look the data up on every build.
+Addresses carry only IDs (Data Dragon's champion and item IDs). Screens look
+the data up on every build.
 
 ## Where state lives
 
 | State | Owner | Why there |
 |---|---|---|
-| Champions and items | `gameDataRepositoryProvider` | The data boundary; Data Dragon replaces the sample data later |
+| Champions, items, runes of the patch | `GameDataNotifier` (`gameDataProvider`, an `AsyncNotifier`) | Every screen shows them; loading, data and error states |
+| Downloaded files | `GameDataCache` (SharedPreferences) | Offline use; one version only |
 | The enemy team | `EnemyTeamNotifier` (`enemyTeamProvider`) | Shared by the options and comparison screens |
-| Saved comparisons | `FavouritesNotifier` (`favouritesProvider`) | Shared by the comparison and favourites screens |
-| Search text, role filter | `ChampionPickerScreen`'s `State` | Only that screen needs them |
-| The two picked items | `OptionsScreen`'s `State` | Local until the user taps Compare; then they are in the address |
+| Saved comparisons | `FavouritesNotifier` (`favouritesProvider`), stored in SharedPreferences | Shared, and must survive a restart |
+| Search texts, filters, picked items and runes | Each screen's `State` | Only that screen needs them |
+
+## Data flow
+
+```text
+start:   main -> SharedPreferences.getInstance() -> ProviderScope
+         screen -> GameDataGate -> ref.watch(gameDataProvider)
+           -> DataDragonRepository.load()
+              GET /api/versions.json            (newest patch first)
+              saved copy has that version?  -> parse it, no downloads
+              else GET champion.json, item.json, runesReforged.json
+                -> parse (never save a broken copy) -> save -> GameData
+              versions request fails?        -> parse the saved copy (fromCache: true)
+                                                or GameDataException if none
+           -> AsyncData: content | AsyncLoading: spinner | AsyncError: message + Try again
+
+refresh: Refresh -> GameDataNotifier.refresh()
+           -> ignored while loading -> invalidateSelf(asReload: true)
+           -> content stays with a progress bar; on failure "Could not refresh" + Try again
+
+compare: OptionsScreen picks two item IDs -> context.go('/champion/<id>/compare/<a>/<b>')
+           -> ComparisonScreen looks up champion and items in GameData
+           -> comparisonRows(a, b), matchupNotes(item, EnemyProfile.of(enemies))
+
+save:    star -> FavouritesNotifier.toggle -> new list -> SharedPreferences
+```
 
 ## Rules
 
 - Provider state is replaced, never changed in place.
 - `ref.watch` in `build`, `ref.read` in callbacks.
-- Notes explain ("Cuts healing: 2 enemies heal a lot"); they never say "buy X".
-- No personal data and no account. The Riot legal notice stays on the About screen.
+- No automatic retries for game data; the user taps Try again.
+- Notes explain ("Cuts healing: 2 enemies heal a lot"); they never say "buy".
+- No personal data, no account, no API key in the app. The Riot legal notice
+  stays on the About screen.
+- Tests never use the network: the repository is tested with `MockClient`,
+  screens with `FakeGameDataRepository`.
 
-## Not yet built
+## Next
 
-| Sprint | What |
+| What | Needs |
 |---|---|
-| 3 | Backend (Supabase or Firebase) holding the Riot API key; a repository that reads Data Dragon through it; loading, empty and error states; real patch label |
-| 4 | Data collector (match-v5, within rate limits) for matchup statistics; favourites saved on the device |
-| 5 | Rune comparison, accessibility pass, release build |
-
-The Riot API key never goes into this app: Riot's policies forbid keys in
-distributed binaries.
+| Win rates per item and matchup | A backend (Supabase or Firebase) that holds the Riot API key and samples ranked matches (match-v5) within the rate limits |
+| Champion-specific recommendations from real games | The same backend; Riot product registration before any public release |
+| Polish localisation, accessibility pass | — |

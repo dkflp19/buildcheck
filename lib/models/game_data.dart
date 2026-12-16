@@ -1,21 +1,28 @@
-/// Pure Dart game data: champions and items. No Flutter imports.
+/// Pure Dart game data: champions, items and runes. No Flutter imports.
 ///
-/// In the prototype these come from sample data (lib/data). From sprint 3
-/// they are built from Riot's Data Dragon files instead.
+/// Built from Riot's Data Dragon files by lib/data/data_dragon_parser.dart.
 library;
 
-/// The five positions a champion can play.
-enum Role {
-  top('Top'),
-  jungle('Jungle'),
-  mid('Mid'),
-  bottom('Bottom'),
+/// Riot's champion classes (Data Dragon "tags").
+enum ChampionClass {
+  fighter('Fighter'),
+  tank('Tank'),
+  mage('Mage'),
+  assassin('Assassin'),
+  marksman('Marksman'),
   support('Support');
 
-  const Role(this.label);
+  const ChampionClass(this.label);
 
-  /// The name shown to the user.
   final String label;
+
+  /// The class for a Data Dragon tag such as "Mage", or null if unknown.
+  static ChampionClass? fromTag(String tag) {
+    for (final c in values) {
+      if (c.label == tag) return c;
+    }
+    return null;
+  }
 }
 
 /// The kind of damage a champion mostly deals.
@@ -31,43 +38,59 @@ enum DamageType {
 
 /// What an item is good for. Used to explain an item against an enemy team.
 enum ItemTag {
-  attackDamage,
-  abilityPower,
-  attackSpeed,
-  lethality,
-  health,
-  armor,
-  magicResist,
-  antiHeal,
+  attackDamage('Attack damage'),
+  abilityPower('Ability power'),
+  attackSpeed('Attack speed'),
+  lethality('Lethality'),
+  health('Health'),
+  armor('Armor'),
+  magicResist('Magic resist'),
+  antiHeal('Anti-heal');
+
+  const ItemTag(this.label);
+
+  final String label;
 }
 
 class Champion {
   const Champion({
     required this.id,
     required this.name,
-    required this.roles,
+    required this.title,
+    required this.classes,
     required this.damageType,
     this.heals = false,
-    this.tanky = false,
+    this.imageUrl = '',
   });
 
-  /// A stable ID, for example 'garen'. Used in addresses: /champion/garen.
+  /// Data Dragon's ID, for example 'MissFortune'. Used in addresses.
   final String id;
   final String name;
-  final List<Role> roles;
+  final String title;
+  final List<ChampionClass> classes;
   final DamageType damageType;
 
   /// Heals itself or allies a lot, so anti-heal items matter against it.
   final bool heals;
 
-  /// Builds health and resistances, so it is hard to kill quickly.
-  final bool tanky;
+  /// Square portrait; empty when there is none (tests).
+  final String imageUrl;
+
+  bool get tanky => classes.contains(ChampionClass.tank);
 
   bool get dealsPhysical =>
       damageType == DamageType.physical || damageType == DamageType.mixed;
 
   bool get dealsMagic =>
       damageType == DamageType.magic || damageType == DamageType.mixed;
+}
+
+/// One line of an item's stats, as the game shows it: '75' and 'Armor'.
+class ItemStat {
+  const ItemStat(this.label, this.value);
+
+  final String label;
+  final String value;
 }
 
 class Item {
@@ -77,10 +100,9 @@ class Item {
     required this.cost,
     required this.stats,
     required this.tags,
-    required this.summary,
-    required this.strength,
-    required this.weakness,
+    required this.plaintext,
     this.forDamage,
+    this.imageUrl = '',
   });
 
   final String id;
@@ -88,24 +110,78 @@ class Item {
 
   /// Total cost in gold.
   final int cost;
-
-  /// Stat name -> value, for example {'Armor': 70}.
-  final Map<String, num> stats;
+  final List<ItemStat> stats;
   final Set<ItemTag> tags;
 
-  /// One sentence: what the item is for.
-  final String summary;
-  final String strength;
-  final String weakness;
+  /// Riot's one-line description, for example 'Prevents enemies from...'.
+  final String plaintext;
 
   /// Which champions it suits: physical, magic, or any when null.
   final DamageType? forDamage;
+  final String imageUrl;
 
   /// Whether this item fits a champion that deals [type] damage.
   bool suits(DamageType type) =>
-      forDamage == null ||
-      type == DamageType.mixed ||
-      forDamage == type;
+      forDamage == null || type == DamageType.mixed || forDamage == type;
+}
+
+class Rune {
+  const Rune({
+    required this.id,
+    required this.name,
+    required this.treeName,
+    required this.slot,
+    required this.description,
+    this.iconUrl = '',
+  });
+
+  final String id;
+  final String name;
+  final String treeName;
+
+  /// 0 is the keystone row; 1 to 3 are the other rows of the tree.
+  final int slot;
+
+  /// The short description as plain text.
+  final String description;
+  final String iconUrl;
+}
+
+class RuneTree {
+  const RuneTree({required this.name, required this.slots, this.iconUrl = ''});
+
+  final String name;
+  final List<List<Rune>> slots;
+  final String iconUrl;
+}
+
+/// Everything the app shows, for one game version.
+class GameData {
+  const GameData({
+    required this.version,
+    required this.champions,
+    required this.items,
+    required this.runeTrees,
+    this.fromCache = false,
+  });
+
+  /// The patch, for example '16.24.1'.
+  final String version;
+  final List<Champion> champions;
+  final List<Item> items;
+  final List<RuneTree> runeTrees;
+
+  /// True when the data was loaded from the device because the network failed.
+  final bool fromCache;
+
+  List<Rune> get runes => [
+    for (final tree in runeTrees)
+      for (final slot in tree.slots) ...slot,
+  ];
+
+  String get label => fromCache
+      ? 'Patch $version · saved copy (offline)'
+      : 'Patch $version · Riot Data Dragon';
 }
 
 /// Finds a champion by [id], or null when there is none.
@@ -120,6 +196,14 @@ Champion? findChampion(List<Champion> champions, String id) {
 Item? findItem(List<Item> items, String id) {
   for (final item in items) {
     if (item.id == id) return item;
+  }
+  return null;
+}
+
+/// Finds a rune by [id], or null when there is none.
+Rune? findRune(List<Rune> runes, String id) {
+  for (final rune in runes) {
+    if (rune.id == id) return rune;
   }
   return null;
 }
