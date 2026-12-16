@@ -43,6 +43,7 @@ Champion _champion(Map<String, dynamic> c, String version) {
         ?ChampionClass.fromTag(tag as String),
     ],
     damageType: damageTypeFrom(attack: attack, magic: magic),
+    key: int.tryParse('${c['key']}') ?? 0,
     heals: healingChampionIds.contains(id),
     imageUrl: '$dataDragonBase/cdn/$version/img/champion/$image',
   );

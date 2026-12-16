@@ -7,6 +7,7 @@ import '../models/matchup.dart';
 import '../state/providers.dart';
 import '../widgets/team_section.dart';
 import '../widgets/game_data_gate.dart';
+import '../widgets/live_game_dialog.dart';
 import '../widgets/page_frame.dart';
 import 'not_found_screen.dart';
 
@@ -135,10 +136,22 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                   ],
                 ),
                 const SizedBox(height: 12),
-                OutlinedButton.icon(
-                  onPressed: () => context.go('/champion/${champion.id}/runes'),
-                  icon: const Icon(Icons.auto_awesome),
-                  label: const Text('Compare runes'),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: () => showLiveGameImport(context, data),
+                      icon: const Icon(Icons.sports_esports),
+                      label: const Text('Read teams from my game'),
+                    ),
+                    OutlinedButton.icon(
+                      onPressed: () =>
+                          context.go('/champion/${champion.id}/runes'),
+                      icon: const Icon(Icons.auto_awesome),
+                      label: const Text('Compare runes'),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 16),
                 TeamSection(

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/game_data.dart';
 import '../state/providers.dart';
 import '../widgets/game_data_gate.dart';
+import '../widgets/live_game_dialog.dart';
 import '../widgets/page_frame.dart';
 
 /// The start screen: choose the champion you play.
@@ -38,6 +39,11 @@ class _ChampionPickerScreenState extends ConsumerState<ChampionPickerScreen> {
             onPressed: () => context.go('/favourites'),
           ),
           IconButton(
+            tooltip: 'Account',
+            icon: const Icon(Icons.account_circle_outlined),
+            onPressed: () => context.go('/account'),
+          ),
+          IconButton(
             tooltip: 'About',
             icon: const Icon(Icons.info_outline),
             onPressed: () => context.go('/about'),
@@ -64,8 +70,14 @@ class _ChampionPickerScreenState extends ConsumerState<ChampionPickerScreen> {
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
             sliver: SliverList.list(
               children: [
+                FilledButton.tonalIcon(
+                  onPressed: () => showLiveGameImport(context, data),
+                  icon: const Icon(Icons.sports_esports),
+                  label: const Text('Read teams from my game'),
+                ),
+                const SizedBox(height: 16),
                 Text(
-                  'Which champion do you play?',
+                  'Or choose the champion you play:',
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
                 const SizedBox(height: 12),

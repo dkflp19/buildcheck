@@ -59,9 +59,14 @@ class Champion {
     required this.title,
     required this.classes,
     required this.damageType,
+    this.key = 0,
     this.heals = false,
     this.imageUrl = '',
   });
+
+  /// Riot's numeric champion ID, for example 103 for Ahri. The live game
+  /// names champions by this number.
+  final int key;
 
   /// Data Dragon's ID, for example 'MissFortune'. Used in addresses.
   final String id;
@@ -192,6 +197,14 @@ class GameData {
 Champion? findChampion(List<Champion> champions, String id) {
   for (final champion in champions) {
     if (champion.id == id) return champion;
+  }
+  return null;
+}
+
+/// Finds a champion by Riot's numeric [key], or null when there is none.
+Champion? findChampionByKey(List<Champion> champions, int key) {
+  for (final champion in champions) {
+    if (champion.key == key) return champion;
   }
   return null;
 }
