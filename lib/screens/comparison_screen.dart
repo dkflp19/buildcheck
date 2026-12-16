@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../models/evaluation.dart';
 import '../models/game_data.dart';
 import '../models/matchup.dart';
 import '../models/saved_comparison.dart';
@@ -10,9 +11,10 @@ import '../widgets/game_data_gate.dart';
 import '../widgets/page_frame.dart';
 import 'not_found_screen.dart';
 
-/// Two items side by side for one champion and the current enemy team.
+/// Two items evaluated for one champion, its team and the enemy team.
 ///
-/// It explains each option; the player decides.
+/// It scores each item, says which fits this game better and why, and shows
+/// the stats side by side. The player decides.
 class ComparisonScreen extends ConsumerWidget {
   const ComparisonScreen({
     super.key,
@@ -34,7 +36,9 @@ class ComparisonScreen extends ConsumerWidget {
             findItem(data.items, itemB) == null)) {
       return const NotFoundScreen();
     }
-    final champion = data == null ? null : findChampion(data.champions, championId);
+    final champion = data == null
+        ? null
+        : findChampion(data.champions, championId);
     final saved = SavedComparison(
       championId: championId,
       itemA: itemA,
@@ -47,7 +51,9 @@ class ComparisonScreen extends ConsumerWidget {
         title: Text('${champion?.name ?? 'Champion'}: compare'),
         actions: [
           IconButton(
-            tooltip: isFavourite ? 'Remove from favourites' : 'Save to favourites',
+            tooltip: isFavourite
+                ? 'Remove from favourites'
+                : 'Save to favourites',
             icon: Icon(isFavourite ? Icons.star : Icons.star_outline),
             onPressed: () => ref.read(favouritesProvider.notifier).toggle(saved),
           ),
@@ -60,13 +66,26 @@ class ComparisonScreen extends ConsumerWidget {
   }
 
   Widget _content(BuildContext context, WidgetRef ref, GameData data) {
+    final theme = Theme.of(context);
+    final champion = findChampion(data.champions, championId)!;
     final a = findItem(data.items, itemA)!;
     final b = findItem(data.items, itemB)!;
-    final enemies = [
-      for (final id in ref.watch(enemyTeamProvider))
-        ?findChampion(data.champions, id),
+    List<Champion> lookUp(List<String> ids) => [
+      for (final id in ids) ?findChampion(data.champions, id),
     ];
-    final profile = EnemyProfile.of(enemies);
+    final enemies = lookUp(ref.watch(enemyTeamProvider));
+    final allies = lookUp(ref.watch(allyTeamProvider));
+    final comparison = compareItems(
+      a,
+      b,
+      GameContext(
+        champion: champion,
+        allies: allies,
+        enemies: enemies,
+        statGold: data.statGold,
+      ),
+    );
+    final winner = comparison.better;
 
     return PageFrame(
       child: ListView(
@@ -76,28 +95,86 @@ class ComparisonScreen extends ConsumerWidget {
             children: [
               Expanded(
                 child: Text(
-                  enemies.isEmpty
-                      ? 'No enemy team entered: general notes only.'
-                      : 'Against: ${enemies.map((c) => c.name).join(', ')}',
+                  [
+                    enemies.isEmpty
+                        ? 'No enemy team entered'
+                        : 'Against: ${enemies.map((c) => c.name).join(', ')}',
+                    if (allies.isNotEmpty)
+                      'With: ${allies.map((c) => c.name).join(', ')}',
+                  ].join('\n'),
                 ),
               ),
               TextButton(
                 onPressed: () => context.go('/champion/$championId'),
-                child: const Text('Edit team'),
+                child: const Text('Edit teams'),
               ),
             ],
           ),
           DataLabel(label: data.label),
+          Card(
+            color: theme.colorScheme.primaryContainer,
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        winner == null ? Icons.balance : Icons.check_circle,
+                        color: theme.colorScheme.onPrimaryContainer,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'BuildCheck verdict',
+                          style: theme.textTheme.titleMedium,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(comparison.verdict),
+                  if (enemies.isEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      'Add the enemy team for a verdict that fits your game.',
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
           const SizedBox(height: 8),
-          _StatsTable(rows: comparisonRows(a, b), a: a, b: b),
-          const SizedBox(height: 16),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(child: _ItemCard(item: a, profile: profile)),
+              Expanded(
+                child: _ScoreCard(
+                  evaluation: comparison.a,
+                  highlighted: identical(winner, comparison.a),
+                  enemies: EnemyProfile.of(enemies),
+                ),
+              ),
               const SizedBox(width: 8),
-              Expanded(child: _ItemCard(item: b, profile: profile)),
+              Expanded(
+                child: _ScoreCard(
+                  evaluation: comparison.b,
+                  highlighted: identical(winner, comparison.b),
+                  enemies: EnemyProfile.of(enemies),
+                ),
+              ),
             ],
+          ),
+          const SizedBox(height: 8),
+          _StatsTable(comparison: comparison),
+          const SizedBox(height: 8),
+          Text(
+            'The score is a rule-based estimate from each item\'s real stats, '
+            'its price compared with basic items, and the champions in both '
+            'teams. It is not based on match results.',
+            style: theme.textTheme.bodySmall,
           ),
         ],
       ),
@@ -105,47 +182,79 @@ class ComparisonScreen extends ConsumerWidget {
   }
 }
 
-class _StatsTable extends StatelessWidget {
-  const _StatsTable({required this.rows, required this.a, required this.b});
+class _ScoreCard extends StatelessWidget {
+  const _ScoreCard({
+    required this.evaluation,
+    required this.highlighted,
+    required this.enemies,
+  });
 
-  final List<ComparisonRow> rows;
-  final Item a;
-  final Item b;
+  final ItemEvaluation evaluation;
+  final bool highlighted;
+  final EnemyProfile enemies;
 
   @override
   Widget build(BuildContext context) {
-    final bold = Theme.of(context).textTheme.titleSmall;
-    Widget line(Widget label, Widget x, Widget y) => Padding(
-      padding: const EdgeInsets.symmetric(vertical: 6),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(child: label),
-          const SizedBox(width: 8),
-          Expanded(child: x),
-          const SizedBox(width: 8),
-          Expanded(child: y),
-        ],
-      ),
-    );
-    Widget head(Item item) => Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        GameIcon(url: item.imageUrl, size: 32),
-        const SizedBox(height: 4),
-        Text(item.name, style: bold),
-      ],
-    );
-
+    final theme = Theme.of(context);
+    final item = evaluation.item;
+    final notes = matchupNotes(item, enemies);
     return Card(
+      shape: highlighted
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: theme.colorScheme.primary, width: 2),
+            )
+          : null,
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            line(const SizedBox.shrink(), head(a), head(b)),
-            const Divider(),
-            for (final row in rows)
-              line(Text(row.label), Text(row.a), Text(row.b)),
+            Row(
+              children: [
+                GameIcon(url: item.imageUrl, size: 36),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(item.name, style: theme.textTheme.titleSmall),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${evaluation.score.round()} points',
+              style: theme.textTheme.headlineSmall,
+            ),
+            LinearProgressIndicator(value: evaluation.score / 100),
+            const SizedBox(height: 8),
+            for (final f in evaluation.factors)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '${f.name}: ${f.points >= 0 ? '+' : ''}${f.points.round()}',
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    Text(f.explanation, style: theme.textTheme.bodySmall),
+                  ],
+                ),
+              ),
+            if (evaluation.factors.isEmpty)
+              Text(
+                'Nothing in this game makes this item stand out.',
+                style: theme.textTheme.bodySmall,
+              ),
+            if (notes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              for (final note in notes)
+                Text(
+                  '• $note',
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: theme.colorScheme.primary,
+                  ),
+                ),
+            ],
           ],
         ),
       ),
@@ -153,46 +262,49 @@ class _StatsTable extends StatelessWidget {
   }
 }
 
-class _ItemCard extends StatelessWidget {
-  const _ItemCard({required this.item, required this.profile});
+class _StatsTable extends StatelessWidget {
+  const _StatsTable({required this.comparison});
 
-  final Item item;
-  final EnemyProfile profile;
+  final ItemComparison comparison;
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final notes = matchupNotes(item, profile);
+    final a = comparison.a;
+    final b = comparison.b;
+    final bold = Theme.of(context).textTheme.titleSmall;
+    String pct(double x) => '${(x * 100).round()} %';
+    Widget line(String label, String x, String y, {TextStyle? style}) =>
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: Text(label, style: style)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(x, style: style)),
+              const SizedBox(width: 8),
+              Expanded(child: Text(y, style: style)),
+            ],
+          ),
+        );
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(12),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(item.name, style: theme.textTheme.titleSmall),
-            if (item.plaintext.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(item.plaintext),
-            ],
-            if (item.tags.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                'Gives: ${item.tags.map((t) => t.label).join(', ')}',
-                style: theme.textTheme.bodySmall,
-              ),
-            ],
-            if (notes.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text('This game', style: theme.textTheme.labelLarge),
-              for (final note in notes)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    '• $note',
-                    style: TextStyle(color: theme.colorScheme.primary),
-                  ),
-                ),
-            ],
+            line('Stats', a.item.name, b.item.name, style: bold),
+            const Divider(),
+            for (final row in comparisonRows(a.item, b.item))
+              line(row.label, row.a, row.b),
+            const Divider(),
+            line('Stats worth', '${a.statValue.round()} g', '${b.statValue.round()} g'),
+            line('Gold efficiency', pct(a.goldEfficiency), pct(b.goldEfficiency)),
+            line(
+              'Effective health vs this team',
+              '+${pct(a.effectiveHealthGain)}',
+              '+${pct(b.effectiveHealthGain)}',
+            ),
           ],
         ),
       ),

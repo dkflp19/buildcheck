@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/game_data.dart';
 import '../models/matchup.dart';
 import '../state/providers.dart';
-import '../widgets/enemy_team_section.dart';
+import '../widgets/team_section.dart';
 import '../widgets/game_data_gate.dart';
 import '../widgets/page_frame.dart';
 import 'not_found_screen.dart';
@@ -141,7 +141,14 @@ class _OptionsScreenState extends ConsumerState<OptionsScreen> {
                   label: const Text('Compare runes'),
                 ),
                 const SizedBox(height: 16),
-                EnemyTeamSection(
+                TeamSection(
+                  side: TeamSide.enemies,
+                  champions: data.champions,
+                  ownChampionId: champion.id,
+                ),
+                const SizedBox(height: 12),
+                TeamSection(
+                  side: TeamSide.allies,
                   champions: data.champions,
                   ownChampionId: champion.id,
                 ),

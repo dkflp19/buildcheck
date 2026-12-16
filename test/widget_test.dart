@@ -62,7 +62,10 @@ void main() {
 
     expect(find.text('Darius: compare'), findsOneWidget);
     expect(find.text('Against: Soraka'), findsOneWidget);
+    expect(find.text('Your team (0/4)'), findsNothing); // on the options screen only
     expect(find.text('Cost'), findsOneWidget);
+    expect(find.text('BuildCheck verdict'), findsOneWidget);
+    expect(find.textContaining('points'), findsWidgets);
 
     await tester.tap(find.byTooltip('Save to favourites'));
     await tester.pumpAndSettle();

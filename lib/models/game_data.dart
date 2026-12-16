@@ -162,6 +162,7 @@ class GameData {
     required this.champions,
     required this.items,
     required this.runeTrees,
+    this.statGold = const {},
     this.fromCache = false,
   });
 
@@ -170,6 +171,9 @@ class GameData {
   final List<Champion> champions;
   final List<Item> items;
   final List<RuneTree> runeTrees;
+
+  /// Gold value of one point of each stat, for example 'Armor': 20.0.
+  final Map<String, double> statGold;
 
   /// True when the data was loaded from the device because the network failed.
   final bool fromCache;

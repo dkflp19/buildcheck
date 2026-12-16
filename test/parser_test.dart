@@ -79,6 +79,14 @@ void main() {
     });
   });
 
+  test('stat gold values come from single-stat basic items', () {
+    final gold = parseStatGoldValues(jsonDecode(itemJson) as Map<String, dynamic>);
+    expect(gold['Attack Damage'], 35); // Long Sword, cheaper than Executioner's
+    expect(gold['Armor'], 20); // Cloth Armor: 300 g / 15
+    expect(gold['Health'], closeTo(2.667, 0.001)); // Ruby Crystal: 400 g / 150
+    expect(gold.containsKey('Lethality'), isFalse); // only on a two-stat item
+  });
+
   test('parseRuneTrees reads trees, rows and plain-text descriptions', () {
     final trees = parseRuneTrees(jsonDecode(runesJson) as List<dynamic>);
     expect(trees.single.name, 'Domination');

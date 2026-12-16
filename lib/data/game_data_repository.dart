@@ -68,16 +68,15 @@ class DataDragonRepository implements GameDataRepository {
 
   GameData _parse(RawGameData raw, {bool fromCache = false}) {
     try {
+      final items = jsonDecode(raw.items) as Map<String, dynamic>;
       return GameData(
         version: raw.version,
         champions: parseChampions(
           jsonDecode(raw.champions) as Map<String, dynamic>,
           raw.version,
         ),
-        items: parseItems(
-          jsonDecode(raw.items) as Map<String, dynamic>,
-          raw.version,
-        ),
+        items: parseItems(items, raw.version),
+        statGold: parseStatGoldValues(items),
         runeTrees: parseRuneTrees(jsonDecode(raw.runes) as List<dynamic>),
         fromCache: fromCache,
       );
