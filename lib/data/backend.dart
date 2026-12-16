@@ -1,8 +1,11 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config.dart';
+
 import '../models/account.dart';
 import '../models/live_game.dart';
 import '../models/saved_comparison.dart';
+import '../models/win_stats.dart';
 
 /// A failure the app can explain to the user.
 class BackendException implements Exception {
@@ -75,7 +78,7 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> deleteAccount() => _guard(() async {
-        await _client.functions.invoke('delete-account');
+        await _client.functions.invoke(deleteAccountFunction);
         await _client.auth.signOut();
       });
 }
@@ -148,7 +151,7 @@ class SupabaseLiveGameRepository implements LiveGameRepository {
   @override
   Future<LiveGame> lookUp(RiotId riotId, String platform) => _guard(() async {
         final response = await _client.functions.invoke(
-          'live-game',
+          liveGameFunction,
           body: {
             'gameName': riotId.gameName,
             'tagLine': riotId.tagLine,
@@ -161,6 +164,52 @@ class SupabaseLiveGameRepository implements LiveGameRepository {
         }
         return LiveGame.fromJson(data);
       });
+}
+
+// --------------------------------------------------------------- win rates
+
+abstract interface class StatsRepository {
+  /// Item win rates for [championKey] on [patch] (see win_stats.dart).
+  /// When [opponentKey] is given: only games against that lane opponent.
+  Future<Map<String, WinStat>> itemWinRates({
+    required String patch,
+    required int championKey,
+    int? opponentKey,
+  });
+}
+
+/// Reads the tables that the collect-matches function fills.
+class SupabaseStatsRepository implements StatsRepository {
+  SupabaseStatsRepository(this._client);
+
+  final SupabaseClient _client;
+
+  @override
+  Future<Map<String, WinStat>> itemWinRates({
+    required String patch,
+    required int championKey,
+    int? opponentKey,
+  }) => _guard(() async {
+    final rows = opponentKey == null
+        ? await _client
+              .from('item_stats')
+              .select('item_id, games, wins')
+              .eq('patch', patch)
+              .eq('champion_key', championKey)
+        : await _client
+              .from('matchup_item_stats')
+              .select('item_id, games, wins')
+              .eq('patch', patch)
+              .eq('champion_key', championKey)
+              .eq('opponent_key', opponentKey);
+    return {
+      for (final row in rows)
+        '${row['item_id']}': WinStat(
+          games: (row['games'] as num).toInt(),
+          wins: (row['wins'] as num).toInt(),
+        ),
+    };
+  });
 }
 
 // ----------------------------------------------------------------- errors
@@ -181,7 +230,13 @@ Future<T> _guard<T>(Future<T> Function() action) async {
       message is String ? message : 'The server answered ${e.status}.',
     );
   } on PostgrestException catch (e) {
-    throw BackendException('Could not save: ${e.message}');
+    // PGRST205: the table does not exist, so the server is not set up yet.
+    if (e.code == 'PGRST205' || e.message.contains('Could not find the table')) {
+      throw const BackendException(
+        'This part is not set up on the server yet (see docs/SETUP.md).',
+      );
+    }
+    throw BackendException('The server refused the request: ${e.message}');
   } on TypeError {
     // The answer did not have the expected shape.
     throw const BackendException('The server sent an unexpected answer.');

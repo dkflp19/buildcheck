@@ -7,6 +7,7 @@ import 'package:buildcheck/models/account.dart';
 import 'package:buildcheck/models/game_data.dart';
 import 'package:buildcheck/models/live_game.dart';
 import 'package:buildcheck/models/saved_comparison.dart';
+import 'package:buildcheck/models/win_stats.dart';
 
 /// Small Data Dragon files in the real format, for parser and repository
 /// tests. Values are made up; only the shape matters.
@@ -240,5 +241,36 @@ class FakeLiveGameRepository implements LiveGameRepository {
     lastPlatform = platform;
     if (error != null) throw BackendException(error!);
     return const LiveGame(championKey: 122, allyKeys: [16], enemyKeys: [103]);
+  }
+}
+
+/// Win rates on patch 16.24: Darius wins far more often with Thornmail
+/// than with Executioner's Calling; against Ahri there are fewer games.
+class FakeStatsRepository implements StatsRepository {
+  FakeStatsRepository({this.error});
+
+  final String? error;
+  final queries = <String>[];
+
+  @override
+  Future<Map<String, WinStat>> itemWinRates({
+    required String patch,
+    required int championKey,
+    int? opponentKey,
+  }) async {
+    queries.add('$patch/$championKey/${opponentKey ?? '-'}');
+    if (error != null) throw BackendException(error!);
+    if (patch != '16.24' || championKey != 122) return const {};
+    if (opponentKey == 103) {
+      return const {
+        '3123': WinStat(games: 30, wins: 18),
+        '3075': WinStat(games: 5, wins: 2),
+      };
+    }
+    if (opponentKey != null) return const {};
+    return const {
+      '3123': WinStat(games: 200, wins: 90),
+      '3075': WinStat(games: 200, wins: 130),
+    };
   }
 }

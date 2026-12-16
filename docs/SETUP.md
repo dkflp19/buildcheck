@@ -32,14 +32,31 @@ npx supabase functions deploy live-game
 npx supabase functions deploy delete-account
 ```
 
-## 3. Run the app
+## 3. Win rates from real games (optional, needs the Riot key)
+
+1. *SQL Editor*: run `supabase/migrations/20261216120000_win_rates.sql`.
+2. *Edge Functions > Secrets*: add `COLLECTOR_TOKEN` with a long random
+   value (for example from a password generator). Optional:
+   `COLLECT_PLATFORM` (default `euw1`).
+3. Deploy `supabase/functions/collect-matches/index.ts` as `collect-matches`
+   with **Verify JWT turned off** (the token protects it instead).
+4. *Database > Extensions*: enable `pg_cron` and `pg_net`.
+5. Open `supabase/cron.sql`, put in your project ref and the same
+   `COLLECTOR_TOKEN`, and run it in the SQL Editor.
+
+Every 3 minutes the collector reads up to 80 ranked games (Challenger
+players of one server) and adds their item results. After a few hours the
+popular champions have enough games. It stops when the Riot development key
+expires; the collected numbers stay.
+
+## 4. Run the app
 
 ```bash
 flutter pub get
 flutter run -d chrome --dart-define-from-file=config/dev.json
 ```
 
-## 4. Release candidate (signed Android build from a tag)
+## 5. Release candidate (signed Android build from a tag)
 
 1. Create an upload key once (needs Java's `keytool`, for example from
    Android Studio or a JDK):

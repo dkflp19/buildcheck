@@ -20,6 +20,10 @@ Course project for *Multiplatform Mobile Software Engineering in Practice*
 - **Evaluation:** each item gets points for gold value, survival against the
   enemy damage mix, damage (adjusted for tanks and your champion's class),
   anti-heal and your own team, with a verdict and the reasons.
+- **Win rates from real games:** a server collector reads ranked games of
+  high-elo players through the Riot API; the app shows each item's win rate,
+  the number of games, and whether the gap between two items is larger than
+  chance, also against a lane opponent.
 - **Rune comparison, favourites** (saved with your account on every device).
 - Loading, empty and error states everywhere; refresh keeps data on screen.
 
@@ -59,10 +63,11 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) for the design and
 in GitHub Actions and attaches them to a GitHub release. Secrets and signing:
 [docs/SETUP.md](docs/SETUP.md).
 
-## Not built yet
+## Limits
 
-Win rates from real matches: they need a production Riot API key and a data
-collector on the server.
+With a development Riot key the collector reads about 2,000 games an hour
+and stops when the key expires every 24 hours; a production key removes both
+limits.
 
 ## Legal
 
