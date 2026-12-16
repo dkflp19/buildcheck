@@ -10,8 +10,8 @@
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
 
-const riotKey = Deno.env.get("RIOT_API_KEY") ?? "";
-const collectorToken = Deno.env.get("COLLECTOR_TOKEN") ?? "";
+// Secrets are read on every run, so a renewed Riot key works at once.
+let riotKey = "";
 const platform = Deno.env.get("COLLECT_PLATFORM") ?? "euw1";
 const regions: Record<string, string> = {
   eun1: "europe", euw1: "europe", tr1: "europe", ru: "europe",
@@ -57,6 +57,8 @@ function add(map: Map<string, Counts>, key: string, won: boolean) {
 
 Deno.serve(async (req) => {
   used = 0;
+  riotKey = (Deno.env.get("RIOT_API_KEY") ?? "").trim();
+  const collectorToken = Deno.env.get("COLLECTOR_TOKEN") ?? "";
   if (!collectorToken || req.headers.get("x-collector-token") !== collectorToken) {
     return json({ message: "Forbidden" }, 403);
   }
@@ -69,6 +71,7 @@ Deno.serve(async (req) => {
   const report = {
     requests: 0, queued: 0, matches: 0, skipped: 0,
     stoppedEarly: false, problem: "",
+    ladder: "", players: 0,
   };
   const items = new Map<string, Counts>();
   const matchups = new Map<string, Counts>();
@@ -88,16 +91,41 @@ Deno.serve(async (req) => {
         const ladder = await riot(
           `https://${platform}.api.riotgames.com/lol/league/v4/challengerleagues/by-queue/RANKED_SOLO_5x5`,
         );
+        report.ladder = `HTTP ${ladder.status}`;
         if (ladder.ok) {
-          const { entries } = await ladder.json() as { entries: { puuid?: string }[] };
-          const rows = entries.filter((e) => e.puuid).map((e) => ({ puuid: e.puuid }));
-          await db.from("collector_players").upsert(rows, { onConflict: "puuid", ignoreDuplicates: true });
+          const { entries } = await ladder.json() as {
+            entries: { puuid?: string; summonerId?: string }[];
+          };
+          report.ladder += `, ${entries.length} entries`;
+          let puuids = entries.map((e) => e.puuid).filter((p): p is string => !!p);
+          if (puuids.length === 0) {
+            // Older ladder answers have no puuid: look a few players up.
+            report.ladder += ", no puuid: using summoner-v4";
+            for (const e of entries.slice(0, PLAYERS_PER_RUN)) {
+              if (!e.summonerId) continue;
+              const s = await riot(
+                `https://${platform}.api.riotgames.com/lol/summoner/v4/summoners/${e.summonerId}`,
+              );
+              if (s.ok) puuids.push((await s.json()).puuid);
+            }
+          }
+          puuids = [...new Set(puuids)];
+          if (puuids.length > 0) {
+            const { error } = await db.from("collector_players").upsert(
+              puuids.map((puuid) => ({ puuid })),
+              { onConflict: "puuid", ignoreDuplicates: true },
+            );
+            if (error) report.problem = `players: ${error.message}`;
+          }
           ({ data: players } = await db.from("collector_players")
             .select("puuid")
             .order("last_crawled", { ascending: true, nullsFirst: true })
             .limit(PLAYERS_PER_RUN));
+        } else {
+          report.problem = `Riot ladder: ${(await ladder.text()).slice(0, 120)}`;
         }
       }
+      report.players = players?.length ?? 0;
       for (const { puuid } of players ?? []) {
         const r = await riot(
           `https://${region}.api.riotgames.com/lol/match/v5/matches/by-puuid/${puuid}/ids?queue=${RANKED_SOLO}&type=ranked&count=20`,

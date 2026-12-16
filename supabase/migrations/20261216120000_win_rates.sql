@@ -89,3 +89,12 @@ $$;
 
 revoke execute on function public.record_match_stats(text[], jsonb, jsonb)
   from public, anon, authenticated;
+
+-- Newer projects do not grant table access to the API roles automatically.
+grant select, insert, update, delete on
+  public.collector_players, public.match_queue, public.collected_matches,
+  public.item_stats, public.matchup_item_stats
+  to service_role;
+grant select on public.item_stats, public.matchup_item_stats to authenticated;
+grant execute on function public.record_match_stats(text[], jsonb, jsonb)
+  to service_role;
