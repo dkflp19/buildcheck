@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../config.dart';
+
 import '../models/account.dart';
 import '../models/live_game.dart';
 import '../models/saved_comparison.dart';
@@ -76,7 +78,7 @@ class SupabaseAuthRepository implements AuthRepository {
 
   @override
   Future<void> deleteAccount() => _guard(() async {
-        await _client.functions.invoke('delete-account');
+        await _client.functions.invoke(deleteAccountFunction);
         await _client.auth.signOut();
       });
 }
@@ -149,7 +151,7 @@ class SupabaseLiveGameRepository implements LiveGameRepository {
   @override
   Future<LiveGame> lookUp(RiotId riotId, String platform) => _guard(() async {
         final response = await _client.functions.invoke(
-          'live-game',
+          liveGameFunction,
           body: {
             'gameName': riotId.gameName,
             'tagLine': riotId.tagLine,
