@@ -81,6 +81,7 @@ class GameIcon extends StatelessWidget {
             ),
           );
     return Semantics(
+      container: semanticLabel != null,
       label: semanticLabel,
       image: semanticLabel != null,
       excludeSemantics: true,

@@ -102,13 +102,18 @@ class _LiveGameDialogState extends ConsumerState<LiveGameDialog> {
               const SizedBox(height: 16),
               DropdownButtonFormField<String>(
                 initialValue: _platform,
+                // Long server names shorten with '…' instead of overflowing.
+                isExpanded: true,
                 decoration: const InputDecoration(
                   labelText: 'Server',
                   border: OutlineInputBorder(),
                 ),
                 items: [
                   for (final e in riotPlatforms.entries)
-                    DropdownMenuItem(value: e.key, child: Text(e.value)),
+                    DropdownMenuItem(
+                      value: e.key,
+                      child: Text(e.value, overflow: TextOverflow.ellipsis),
+                    ),
                 ],
                 onChanged: (v) => setState(() => _platform = v ?? _platform),
               ),

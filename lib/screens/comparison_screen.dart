@@ -236,6 +236,8 @@ class _ScoreCard extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Semantics(
+              // Its own node, so a screen reader reads it as one sentence.
+              container: true,
               label: '${item.name}: ${evaluation.score.round()} of 100 points',
               excludeSemantics: true,
               child: Column(

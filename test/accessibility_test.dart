@@ -22,12 +22,16 @@ void main() {
     });
   }
 
-  testWidgets('icon buttons have labels for screen readers', (tester) async {
+  testWidgets('icon buttons are announced with their names', (tester) async {
     final semantics = tester.ensureSemantics();
     await pumpApp(tester);
-    expect(find.bySemanticsLabel('Favourites'), findsOneWidget);
-    expect(find.bySemanticsLabel('Account'), findsOneWidget);
-    expect(find.bySemanticsLabel('Refresh game data'), findsOneWidget);
+    for (final name in ['Favourites', 'Account', 'About', 'Refresh game data']) {
+      expect(
+        tester.getSemantics(find.byTooltip(name)),
+        containsSemantics(tooltip: name),
+        reason: name,
+      );
+    }
     semantics.dispose();
   });
 

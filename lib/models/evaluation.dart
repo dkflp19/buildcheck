@@ -276,23 +276,27 @@ const _offensiveStats = {
   'Magic Penetration',
 };
 
+/// No basic item sells only lethality or penetration, so the patch data
+/// gives them no price. Each point counts as this many gold.
+const unpricedPenetrationGold = 30.0;
+
 /// The gold value of an item's damage stats. Lethality is worth less and
 /// percentage penetration more against each tank on the enemy team.
 double offensiveValue(Item item, Map<String, double> statGold, int enemyTanks) {
   var total = 0.0;
   for (final stat in item.stats) {
     if (!_offensiveStats.contains(stat.label)) continue;
-    final amount = statAmount(stat.value) ?? 0;
-    var value = (statGold[stat.label] ?? 0) * amount;
-    if (stat.label == 'Lethality') value *= math.max(0.4, 1 - 0.15 * enemyTanks);
-    if (stat.label.endsWith('Penetration')) value *= 1 + 0.15 * enemyTanks;
-    total += value;
-  }
-  // Penetration has no basic item to price it: count each point as 30 g.
-  for (final stat in item.stats) {
-    if (stat.label.endsWith('Penetration') && statGold[stat.label] == null) {
-      total += (statAmount(stat.value) ?? 0) * 30 * (1 + 0.15 * enemyTanks);
+    final penetration =
+        stat.label == 'Lethality' || stat.label.endsWith('Penetration');
+    final price =
+        statGold[stat.label] ?? (penetration ? unpricedPenetrationGold : 0);
+    var value = price * (statAmount(stat.value) ?? 0);
+    if (stat.label == 'Lethality') {
+      value *= math.max(0.4, 1 - 0.15 * enemyTanks);
+    } else if (stat.label.endsWith('Penetration')) {
+      value *= 1 + 0.15 * enemyTanks;
     }
+    total += value;
   }
   return total;
 }
